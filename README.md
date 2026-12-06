@@ -286,14 +286,20 @@ Run from `portal/`. Integration and end-to-end tests need the development enviro
 | `npm run lint` | ESLint |
 | `npm run captures` | Screenshots of this README |
 
+The modules that run inside the gateway's LiteLLM are tested by the bench in [`infra/banc`](infra/banc): the production
+LiteLLM image and configuration, against a fake model, a fake quota service and a RabbitMQ. It needs Docker with Compose
+only: run `./banc.sh` from `infra/banc`.
+
 On GitHub Actions, every pull request and every push to `main` runs lint, types and unit tests, the integration
-tests with coverage, and the end-to-end journeys against a production build of the portal (`next start`).
+tests with coverage, the end-to-end journeys against a production build of the portal (`next start`), and the bench of
+the gateway's modules.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
-| [`infra/`](infra) | Files deployed on the server: Docker Compose, Caddy, LiteLLM configuration and hooks, PostgreSQL initialization and reporting views, Superset, operation scripts (bootstrap, secrets, backups and restore tests, model synchronization, smoke tests) |
+| [`infra/`](infra) | Files deployed on the server: Docker Compose, Caddy, LiteLLM configuration and hooks, PostgreSQL initialization and reporting views, Superset, operation scripts (bootstrap, secrets, backups and restore tests, model synchronization, smoke tests); `banc/` excepted, see the next row |
+| [`infra/banc/`](infra/banc) | The bench of the gateway's modules: tests that run the production LiteLLM against a fake model, a fake quota service and a RabbitMQ. Not deployed to the server |
 | [`portal/`](portal) | The portal: Next.js application, Prisma schema and migrations, tests, development environment |
 | [`docs/`](docs) | Installation runbook, pointer to the integration guide, screenshots |
 | [`.github/`](.github) | Continuous integration workflow (GitHub Actions) |
