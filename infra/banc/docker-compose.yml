@@ -1,0 +1,107 @@
+# Banc des modules de la passerelle : la passerelle telle qu'elle tourne en production (même image de LiteLLM, même dossier
+# de configuration, garde.py comprise), face à des voisins factices. Le dossier infra/litellm est monté tel quel,
+# comme dans infra/docker-compose.yml : une modification d'un module est jouée par le banc, sans copie qui s'en écarterait.
+#
+# Les versions des images de LiteLLM et de PostgreSQL sont celles de ../.env.example, que lit banc.sh (--env-file) : une mise
+# à jour de LiteLLM change donc aussi le banc. Clés et mots de passe FACTICES, propres au banc : n'y mettre aucun secret.
+# Aucun port n'est publié : les tests s'exécutent dans le conteneur « banc », sur le réseau du projet.
+#
+#   ./banc.sh              monte la pile, joue les tests, démonte la pile
+#   ./banc.sh monter       monte la pile et la laisse en place
+#   ./banc.sh tester       joue les tests contre la pile en place (ou un seul : ./banc.sh tester tests.test_garde)
+#   ./banc.sh demonter     démonte la pile
+name: banc-passerelle
+
+# La clé maître de la passerelle, factice : celle de LiteLLM et celle que les tests lui présentent pour l'administrer.
+x-cle-maitre: &cle_maitre sk-banc-maitre
+
+x-banc: &banc
+  # Lu par les tests (support/banc.py) : adresse de la passerelle, clé maître, adresse des voisins factices.
+  LITELLM_MASTER_KEY: *cle_maitre
+  BANC_PASSERELLE: http://litellm:4000/admin
+  BANC_COURTIER: http://rabbitmq:15672
+  BANC_COURTIER_UTILISATEUR: banc
+  BANC_COURTIER_MOT_DE_PASSE: banc
+  # Python : pas d'octets compilés dans le dossier du banc (monté en lecture seule), sortie des tests sans tampon.
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+
+services:
+  postgres:
+    image: "${POSTGRES_IMAGE:?lancer le banc par banc.sh, qui lit les versions des images dans ../.env.example}"
+    environment:
+      POSTGRES_PASSWORD: banc
+      POSTGRES_DB: litellm
+    # PostgreSQL 18 : les données vont sous /var/lib/postgresql/18/docker. Perdues à l'arrêt : chaque pile part d'une base vide.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d litellm"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # RabbitMQ officiel, avec son greffon de gestion : les tests lisent les messages par son API HTTP (support/courtier.py).
+  rabbitmq:
+    image: rabbitmq:4.3.8-management@sha256:188a8aa3939d71770319697fc2cdd47f1e5e8f1ad450c7cab802c498ccd01afc
+    environment:
+      # L'utilisateur « guest » ne se connecte que depuis le conteneur lui-même.
+      RABBITMQ_DEFAULT_USER: banc
+      RABBITMQ_DEFAULT_PASS: banc
+    healthcheck:
+      # Le port de l'API de gestion est ouvert : le courtier a démarré. Pas rabbitmq-diagnostics, qui lance une machine
+      # virtuelle Erlang à chaque contrôle et, en root avant que le serveur ait créé son cookie, en crée un que le serveur
+      # ne peut plus lire (« eacces ») : il ne démarre pas.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/15672'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  # Comme en production (infra/docker-compose.yml) : même image, même dossier de configuration, même commande et mêmes
+  # réglages de l'environnement, à ces écarts près : un seul processus (la production lance --num_workers 2), car l'appel qui
+  # déclare un modèle met à jour le routeur du processus qui le reçoit ; aucune clé de fournisseur (les modèles du banc
+  # pointent sur le faux modèle) ; ni la console d'administration (PROXY_BASE_URL, UI_*) ; Caddy n'est pas dans le chemin ;
+  # la table des prix intégrée à l'image, sans la télécharger ; PYTHONUNBUFFERED, pour que les journaux sortent à mesure.
+  litellm:
+    image: "${LITELLM_IMAGE:?lancer le banc par banc.sh, qui lit les versions des images dans ../.env.example}"
+    command: ["--config", "/app/passerelle/config.yaml", "--port", "4000"]
+    environment:
+      DATABASE_URL: postgresql://postgres:banc@postgres:5432/litellm
+      STORE_MODEL_IN_DB: "True"
+      LITELLM_MASTER_KEY: *cle_maitre
+      LITELLM_SALT_KEY: sk-banc-sel
+      SERVER_ROOT_PATH: /admin
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../litellm:/app/passerelle:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/admin/health/liveliness')\""]
+      interval: 5s
+      # Large : sur un poste chargé, le démarrage de LiteLLM (imports, migrations de la base) dure des minutes, et le contrôle
+      # lui-même, un interpréteur Python lancé dans le conteneur, dépasse dix secondes.
+      timeout: 30s
+      retries: 60
+      start_period: 20s
+
+  # Les tests, et les voisins factices qu'ils pilotent (faux modèle, faux service de quotas), dans une image de LiteLLM :
+  # l'interpréteur Python de la passerelle, comme pour scripts/smoke-test.py. Le conteneur ne fait qu'attendre.
+  banc:
+    image: "${LITELLM_IMAGE:?lancer le banc par banc.sh, qui lit les versions des images dans ../.env.example}"
+    entrypoint: ["sleep", "infinity"]
+    working_dir: /banc
+    environment: *banc
+    volumes:
+      - ./:/banc:ro
+      # Fichiers audio de la recette (extrait.ogg, silence.m4a), les mêmes que ceux de scripts/smoke-test.py
+      - ../litellm/recette:/recette:ro
+    depends_on:
+      litellm:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
