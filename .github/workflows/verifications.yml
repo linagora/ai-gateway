@@ -1,5 +1,6 @@
-# Vérifications du portail à chaque pull request et sur main : les mêmes commandes que CONTRIBUTING.md (section « Checks »),
-# contre l'environnement de dev (portal/dev/docker-compose.yml, secrets factices, modèles simulés). Les recettes d'infra
+# Vérifications à chaque pull request et sur main : les mêmes commandes que CONTRIBUTING.md (section « Checks »). Le portail
+# se joue contre l'environnement de dev (portal/dev/docker-compose.yml, secrets factices, modèles simulés) ; les modules de la
+# passerelle, contre le banc d'infra/banc (faux modèle, faux service de quotas, RabbitMQ). Les recettes d'infra
 # (smoke-test.py, test-liste-blanche.py) parlent à la vraie passerelle avec de vraies clés : elles se jouent sur le serveur.
 name: Vérifications
 
@@ -45,7 +46,7 @@ jobs:
       - run: npm test
       - name: Scripts Python de l'infrastructure (syntaxe)
         working-directory: infra
-        run: python3 -m py_compile scripts/*.py litellm/*.py
+        run: python3 -m py_compile scripts/*.py litellm/*.py banc/support/*.py banc/tests/*.py
 
   # Services contre la base portal_test et le LiteLLM de dev.
   integration:
@@ -120,3 +121,22 @@ jobs:
           path: portal/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Banc des modules de la passerelle (infra/banc) : le LiteLLM de la production, avec son dossier de configuration et ses
+  # modules (garde.py), face à un faux modèle, un faux service de quotas et un RabbitMQ. Un test en échec fait échouer le job.
+  banc:
+    name: Banc des modules de la passerelle
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: infra/banc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Pile du banc (PostgreSQL, RabbitMQ, LiteLLM)
+        run: ./banc.sh monter
+      - name: Tests des modules
+        run: ./banc.sh tester
+      - name: Journaux des services en cas d'échec
+        if: failure()
+        run: ./banc.sh journaux
