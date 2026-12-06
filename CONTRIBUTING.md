@@ -66,10 +66,23 @@ npm run test:e2e       # end-to-end journeys (Playwright), emails checked in Mai
   `npm run dev`. The CI runs them against the production build (`npm run build`, then
   `npm run start -- -p 3100`): the development server compiles each route on its first visit, and
   journeys can time out meanwhile. Start that server yourself to replay the journeys as the CI does.
+- **Gateway modules.** Run from `infra/banc`, not from `portal/`. The modules that run inside LiteLLM (the guard,
+  [`infra/litellm/garde.py`](infra/litellm/garde.py), and those to come) are tested through the gateway itself, in the
+  bench of [`infra/banc`](infra/banc): the production LiteLLM image and configuration, against a fake model, a fake
+  quota service and a RabbitMQ. It needs Docker with Compose only, and the CI runs it on every pull request.
 
+  ```bash
+  cd infra/banc
+  ./banc.sh                                  # starts the stack, runs every test, stops the stack
+  ./banc.sh monter && ./banc.sh tester       # keeps the stack up, to replay the tests while you work
+  ./banc.sh tester tests.test_garde          # one module, class or test
+  ./banc.sh demonter                         # stops the stack
+  ```
+
+  [`infra/banc/README.md`](infra/banc/README.md) (in French) explains how to add the tests of a module.
 - **Test what you change**, at the right level: pure business rules in unit tests, services against the
-  test database, user journeys end to end. Tests go through public interfaces: end-to-end tests find
-  elements by role and label, as users do.
+  test database, user journeys end to end, gateway modules in the bench. Tests go through public interfaces:
+  end-to-end tests find elements by role and label, as users do.
 - **Screenshots.** When a page shown in the README changes, refresh the screenshots with
   `npm run captures`; the header of [`dev/captures/captures.spec.ts`](portal/dev/captures/captures.spec.ts)
   gives the settings of the development server it expects.

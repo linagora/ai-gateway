@@ -36,3 +36,5 @@ node_modules/
 .next/
 dist/
 *.log
+# Octets compilés de Python, que produit le contrôle de syntaxe de la CI (py_compile)
+__pycache__/

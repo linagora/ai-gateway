@@ -7,6 +7,14 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Operations: a bench of the gateway's modules (`infra/banc`) runs on every pull request. It starts the production
+  LiteLLM image with its configuration and the guard, against a fake model, a fake quota service and a RabbitMQ, and
+  checks that each kind of request (chat, streamed chat, embeddings, transcription) gets its answer and that the
+  guard's refusals (forbidden parameters, audio whose duration cannot be read) reach the caller as the refusal text.
+  The gateway itself does not change.
+
 ## [1.6.1] - 2026-11-22
 
 ### Fixed

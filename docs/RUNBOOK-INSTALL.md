@@ -51,9 +51,11 @@ L'utilisateur crée des enregistrements **A** (et AAAA si IPv6) vers l'IP de l'i
 ## Phase 3 — Déploiement des fichiers et secrets
 
 ```bash
-rsync -av --exclude '.env' infra/ ia-host:/opt/linagora-ia/
+rsync -av --exclude '.env' --exclude '/banc' infra/ ia-host:/opt/linagora-ia/
 ssh ia-host 'chmod +x /opt/linagora-ia/scripts/*.sh /opt/linagora-ia/postgres/init/*.sh && /opt/linagora-ia/scripts/gen-secrets.sh'
 ```
+Le dossier `infra/banc` (le banc des modules de la passerelle, joué par la CI) n'est pas déployé : d'où `--exclude '/banc'`, à garder dans chaque `rsync` de `infra/`.
+
 Le script liste les variables `__ASK__` restantes. L'agent renseigne celles qui ne sont pas secrètes (domaines, IP, uid, SMTP_HOST…) avec `sed -i` sur le serveur. Pour les **secrets fournis par l'utilisateur** (clé OpenRouter, `OVH_QWEN_API_BASE` / `OVH_QWEN_API_KEY`, `NOX_API_BASE` / `NOX_API_KEY`, `SCALEWAY_API_BASE` / `SCALEWAY_API_KEY`, secrets des clients OIDC, mot de passe SMTP) : 🧑 l'utilisateur les saisit lui-même, une variable à la fois, en saisie masquée (la valeur n'apparaît ni à l'écran, ni dans `ps`, ni dans l'historique) :
 ```bash
 ssh -t ia-host '/opt/linagora-ia/scripts/set-env-var.sh OPENROUTER_API_KEY'
@@ -218,7 +220,7 @@ cd - && git worktree remove ../ai-gateway-vX.Y.Z
 
 **Tâche quotidienne** (rappels de retrait à J-3 ; rappels d'expiration un mois, sept jours et la veille, selon la durée de la clé ; expirations) : route interne `POST /api/taches/quotidienne` du portail, protégée par `PORTAL_TASK_TOKEN` et bloquée par Caddy depuis Internet ; le cron du serveur l'appelle chaque jour à 7 h, heure de Paris.
 ```bash
-rsync -av --exclude '.env' infra/ ia-host:/opt/linagora-ia/
+rsync -av --exclude '.env' --exclude '/banc' infra/ ia-host:/opt/linagora-ia/
 ssh ia-host 'sudo /opt/linagora-ia/scripts/installer-tache-quotidienne.sh && \
   cd /opt/linagora-ia && docker compose --profile portal up -d portal && docker compose restart caddy'
 ```
