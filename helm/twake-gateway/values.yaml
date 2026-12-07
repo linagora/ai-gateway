@@ -129,12 +129,14 @@ litellm:
   # fonctionner dans ce délai, sur chaque réplica (infra/litellm/config.yaml en donne la raison).
   userApiKeyCacheTtl: 5
   # Ce que LiteLLM retire de la requête d'un modèle avant de l'envoyer à l'amont (`additional_drop_params` dans les
-  # litellm_params du modèle). `user` est l'identifiant de la personne derrière l'appel : la passerelle le garde (journal,
-  # tables par utilisateur final), mais l'amont (une autre passerelle, un fournisseur) ne reçoit plus ce champ. La liste
-  # vaut pour chaque modèle de `models`, chat et embeddings compris ; un modèle qui fixe lui-même
-  # `additional_drop_params`, même vide, garde le sien. Un modèle de transcription n'envoie pas `user` de toute façon, et
-  # LiteLLM ajoute alors la liste au formulaire de la requête : lui donner `additional_drop_params: []`. Ce que reçoit
-  # l'amont est décrit dans README.md.
+  # litellm_params du modèle). `user` est l'identifiant de la personne derrière l'appel : la passerelle le garde
+  # (journal, tables par utilisateur final), mais l'amont (une autre passerelle, un fournisseur) ne reçoit plus ce
+  # champ. La liste vaut pour chaque modèle de `models`, chat et embeddings compris ; un modèle qui fixe lui-même
+  # `additional_drop_params`, même vide, garde le sien. Elle ne vaut pas pour un modèle de transcription, c'est-à-dire
+  # dont `model_info.mode` est `audio_transcription` : LiteLLM ne lui transmet pas `user` de toute façon, et il
+  # ajouterait la liste au formulaire de la requête (`additional_drop_params[]`), ce qu'un amont strict peut refuser.
+  # Un `additional_drop_params` que ce modèle fixe lui-même s'applique quand même. Ce que reçoit l'amont est décrit
+  # dans README.md.
   additionalDropParams:
     - user
   # Réglages supplémentaires pour config.yaml, fusionnés sous ceux qui appartiennent au chart : callbacks (la garde),
@@ -156,6 +158,13 @@ litellm:
 #         model: openai/upstream-model     # le nom que l'amont connaît
 #         api_base: os.environ/UPSTREAM_API_BASE
 #         api_key: os.environ/UPSTREAM_API_KEY
+#     - model_name: example-transcription
+#       litellm_params:
+#         model: openai/upstream-transcription-model
+#         api_base: os.environ/UPSTREAM_API_BASE
+#         api_key: os.environ/UPSTREAM_API_KEY
+#       model_info:
+#         mode: audio_transcription        # un modèle de transcription n'a pas litellm.additionalDropParams
 models: []
 
 # Environnement de la passerelle : des valeurs simples (des commutateurs)...

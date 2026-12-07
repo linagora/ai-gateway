@@ -1,5 +1,6 @@
-# Quatre modèles qui vont vers un amont compatible avec OpenAI : un nom que le catalogue d'OpenAI de LiteLLM connaît, un
-# modèle d'embeddings, une transcription, et un nom qu'aucun catalogue ne connaît. Aucun ne règle additional_drop_params.
+# Trois modèles qui vont vers un amont compatible avec OpenAI : un nom que le catalogue d'OpenAI de LiteLLM connaît, un
+# modèle d'embeddings, et un nom qu'aucun catalogue ne connaît. Aucun ne règle additional_drop_params, et aucun n'est un
+# modèle de transcription, que le chart traite à part (voir les tests de transcription de upstream_test.yaml).
 models:
   - model_name: example-chat
     litellm_params:
@@ -9,11 +10,6 @@ models:
   - model_name: example-embedding
     litellm_params:
       model: openai/upstream-embedding
-      api_base: os.environ/UPSTREAM_API_BASE
-      api_key: os.environ/UPSTREAM_API_KEY
-  - model_name: example-transcription
-    litellm_params:
-      model: openai/whisper-1
       api_base: os.environ/UPSTREAM_API_BASE
       api_key: os.environ/UPSTREAM_API_KEY
   - model_name: example-private

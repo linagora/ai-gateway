@@ -105,7 +105,8 @@
             "type": "object",
             "required": ["model"],
             "properties": { "model": { "type": "string", "minLength": 1 } }
-          }
+          },
+          "model_info": { "type": "object" }
         }
       }
     },

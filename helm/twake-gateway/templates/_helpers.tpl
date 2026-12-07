@@ -104,12 +104,19 @@ transmet (litellm/proxy/litellm_pre_call_utils.py, add_headers_to_llm_call).
 {{- $config := dict "general_settings" $general "litellm_settings" $litellm -}}
 {{- /*
   Chaque modèle reçoit la liste de litellm.additionalDropParams, sauf s'il fixe lui-même additional_drop_params : un
-  modèle qui le fait, même avec une liste vide, garde la sienne. Les modèles de values ne sont pas modifiés.
+  modèle qui le fait, même avec une liste vide, garde la sienne. Un modèle dont le mode est la transcription audio
+  (model_info.mode: audio_transcription) ne la reçoit pas : LiteLLM ne lui transmet pas user de toute façon, et il
+  ajouterait la liste au formulaire de la requête (additional_drop_params[]), ce qu'un amont strict peut refuser. Les
+  modèles de values ne sont pas modifiés.
 */ -}}
 {{- $models := list -}}
 {{- range .Values.models -}}
 {{- $model := deepCopy . -}}
-{{- if and $.Values.litellm.additionalDropParams (not (hasKey $model.litellm_params "additional_drop_params")) -}}
+{{- $info := default dict $model.model_info -}}
+{{- $transcription := eq (toString (default "" $info.mode)) "audio_transcription" -}}
+{{- if and $.Values.litellm.additionalDropParams
+      (not $transcription)
+      (not (hasKey $model.litellm_params "additional_drop_params")) -}}
 {{- $_ := set $model.litellm_params "additional_drop_params" (deepCopy $.Values.litellm.additionalDropParams) -}}
 {{- end -}}
 {{- $models = append $models $model -}}

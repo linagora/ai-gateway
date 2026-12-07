@@ -15,9 +15,6 @@ tests:
           pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-embedding$"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-transcription$"
-      - matchRegex:
-          path: data["config.yaml"]
           pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-private$"
 
   - it: ne laisse aucun modèle sans cette liste
@@ -113,3 +110,80 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/bare-model\\n  model_name: bare$"
+
+  # LiteLLM ne transmet pas user sur la route de transcription, et il ajoute additional_drop_params au formulaire de la
+  # requête, ce qu'un amont strict peut refuser : un modèle dont le mode est la transcription audio n'a pas la liste.
+  - it: n'ajoute pas la liste à un modèle de transcription, et l'ajoute aux autres
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: example-chat
+          litellm_params:
+            model: openai/gpt-4o
+        - model_name: example-transcription
+          litellm_params:
+            model: openai/whisper-1
+          model_info:
+            mode: audio_transcription
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/gpt-4o\\n  model_name: example-chat$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    model: openai/whisper-1\\n  model_info:\\n    mode: audio_transcription\\n  model_name: example-transcription$"
+
+  - it: laisse un modèle de transcription garder sa propre liste, même vide
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: transcription-lists-user
+          litellm_params:
+            model: openai/whisper-1
+            additional_drop_params: [user]
+          model_info:
+            mode: audio_transcription
+        - model_name: transcription-empty
+          litellm_params:
+            model: openai/whisper-1
+            additional_drop_params: []
+          model_info:
+            mode: audio_transcription
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/whisper-1\\n  model_info:\\n    mode: audio_transcription\\n  model_name: transcription-lists-user$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params: \\[\\]\\n    model: openai/whisper-1\\n  model_info:\\n    mode: audio_transcription\\n  model_name: transcription-empty$"
+
+  - it: n'exempte que le mode de la transcription audio, ni un autre mode, ni le nom whisper, ni l'absence de mode
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: whisper-without-mode
+          litellm_params:
+            model: openai/whisper-1
+        - model_name: embedding-mode
+          litellm_params:
+            model: openai/upstream-embedding
+          model_info:
+            mode: embedding
+        - model_name: model-info-without-mode
+          litellm_params:
+            model: openai/upstream-model
+          model_info:
+            id: upstream-model-1
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/whisper-1\\n  model_name: whisper-without-mode$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/upstream-embedding\\n  model_info:\\n    mode: embedding\\n  model_name: embedding-mode$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/upstream-model\\n  model_info:\\n    id: upstream-model-1\\n  model_name: model-info-without-mode$"
