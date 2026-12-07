@@ -66,6 +66,9 @@ spec:
                   name: {{ .Values.auth.existingSecret }}
                   key: {{ .Values.auth.saltKeyKey }}
             {{- include "twake-gateway.databaseEnv" . | nindent 12 }}
+            {{- if .Values.broker.enabled }}
+            {{- include "twake-gateway.brokerEnv" . | nindent 12 }}
+            {{- end }}
             {{- range $name, $value := .Values.env }}
             - name: {{ $name }}
               value: {{ $value | quote }}

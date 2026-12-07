@@ -1,0 +1,136 @@
+suite: connexion au courtier des relevés d'usage
+templates:
+  - deployment.yaml
+  - configmap.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: ne donne à la passerelle aucun réglage du courtier tant qu'il n'est pas activé
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_HOST
+          any: true
+
+  - it: donne à la passerelle l'adresse, l'échange et les identifiants du courtier
+    template: deployment.yaml
+    set:
+      broker:
+        enabled: true
+        host: broker
+        existingSecret: gateway-broker
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_HOST
+            value: broker
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_PORT
+            value: "5672"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_VHOST
+            value: /
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_EXCHANGE
+            value: ai-usage
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_TLS
+            value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: gateway-broker
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: gateway-broker
+                key: password
+
+  - it: suit le port, l'hôte virtuel, l'échange, le TLS et les clés du Secret qu'on lui donne
+    template: deployment.yaml
+    set:
+      broker:
+        enabled: true
+        host: broker
+        port: 5671
+        vhost: gateway
+        exchange: usage
+        tls: true
+        existingSecret: gateway-broker
+        usernameKey: user
+        passwordKey: pass
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_PORT
+            value: "5671"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_VHOST
+            value: gateway
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_EXCHANGE
+            value: usage
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_TLS
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: gateway-broker
+                key: user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: gateway-broker
+                key: pass
+
+  - it: refuse un courtier sans adresse
+    set:
+      broker:
+        enabled: true
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: "broker[/.]host"
+        template: deployment.yaml
+
+  - it: refuse un courtier sans le Secret qui contient ses identifiants
+    set:
+      broker:
+        enabled: true
+        host: broker
+    asserts:
+      - failedTemplate:
+          errorPattern: "broker[/.]existingSecret"
+        template: deployment.yaml

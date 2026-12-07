@@ -100,6 +100,34 @@ notamment la clé maître, ce que le journal conserve, et les callbacks, où se 
 {{- toYaml $config -}}
 {{- end }}
 
+{{/*
+L'environnement du courtier où le module des relevés d'usage publie.
+Le module n'existe pas encore et sera maître de ces noms : les templates les définissent ici, et nulle part ailleurs,
+pour que les renommer revienne à modifier ce bloc.
+*/}}
+{{- define "twake-gateway.brokerEnv" -}}
+- name: AI_USAGE_AMQP_HOST
+  value: {{ .Values.broker.host | quote }}
+- name: AI_USAGE_AMQP_PORT
+  value: {{ .Values.broker.port | toString | quote }}
+- name: AI_USAGE_AMQP_VHOST
+  value: {{ .Values.broker.vhost | quote }}
+- name: AI_USAGE_AMQP_EXCHANGE
+  value: {{ .Values.broker.exchange | quote }}
+- name: AI_USAGE_AMQP_TLS
+  value: {{ .Values.broker.tls | toString | quote }}
+- name: AI_USAGE_AMQP_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.broker.existingSecret }}
+      key: {{ .Values.broker.usernameKey }}
+- name: AI_USAGE_AMQP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.broker.existingSecret }}
+      key: {{ .Values.broker.passwordKey }}
+{{- end }}
+
 {{/* L'environnement de la base, lu par LiteLLM (DATABASE_*) et par psql (PG*). */}}
 {{- define "twake-gateway.databaseEnv" -}}
 - name: DATABASE_HOST

@@ -220,3 +220,18 @@ keys:
       memory: 128Mi
     limits:
       memory: 256Mi
+
+# --- Relevés d'usage ----------------------------------------------------------------------------------------
+# Le courtier où publie le module des relevés d'usage, sur l'échange `ai-usage`. Le module n'existe pas encore : ces
+# réglages parviennent à la passerelle comme variables d'environnement, nommées dans templates/_helpers.tpl.
+broker:
+  enabled: false
+  host: ""
+  port: 5672
+  vhost: /
+  exchange: ai-usage
+  tls: false
+  # Nom d'un Secret qui porte le nom d'utilisateur et le mot de passe.
+  existingSecret: ""
+  usernameKey: username
+  passwordKey: password

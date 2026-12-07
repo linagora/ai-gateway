@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["image", "replicaCount", "auth", "database", "retention", "keys"],
+  "required": ["image", "replicaCount", "auth", "database", "retention", "keys", "broker"],
   "properties": {
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
@@ -179,6 +179,27 @@
           }
         },
         "resources": { "type": "object" }
+      }
+    },
+    "broker": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "host": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "vhost": { "type": "string", "minLength": 1 },
+        "exchange": { "type": "string", "minLength": 1 },
+        "tls": { "type": "boolean" },
+        "existingSecret": { "type": "string" },
+        "usernameKey": { "type": "string", "minLength": 1 },
+        "passwordKey": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
+      "then": {
+        "properties": {
+          "host": { "minLength": 1 },
+          "existingSecret": { "minLength": 1 }
+        }
       }
     }
   }

@@ -45,6 +45,11 @@ keys:
       models:
         - example-chat
 
+broker:
+  enabled: true
+  host: broker
+  existingSecret: gateway-broker
+
 serviceAccount:
   create: true
   annotations:

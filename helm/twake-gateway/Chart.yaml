@@ -2,7 +2,7 @@ apiVersion: v2
 name: twake-gateway
 description: >-
   A Twake gateway: LiteLLM (community edition) with the modules of linagora/ai-gateway, its journal
-  database, and one key per app.
+  database, one key per app, and the broker connection of the usage records.
 type: application
 # Valeurs provisoires : le workflow de publication y met la version du tag (helm package --version, --app-version).
 version: 0.0.0-dev
