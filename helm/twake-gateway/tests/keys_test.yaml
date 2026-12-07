@@ -1,0 +1,252 @@
+suite: une clé par application, enregistrée par un Job
+templates:
+  - job-keys.yaml
+  - configmap-keys.yaml
+values:
+  - values/required.yaml
+  - values/keys.yaml
+tests:
+  - it: s'exécute après chaque installation et chaque mise à jour, le Job de la dernière exécution laissé pour les logs
+    template: job-keys.yaml
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: post-install,post-upgrade
+            helm.sh/hook-delete-policy: before-hook-creation
+            helm.sh/hook-weight: "0"
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 86400
+
+  - it: ne génère rien quand il n'y a aucune application à qui donner une clé
+    set:
+      keys.apps: []
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: job-keys.yaml
+      - hasDocuments:
+          count: 0
+        template: configmap-keys.yaml
+
+  - it: ne génère rien quand les clés sont créées autrement
+    set:
+      keys.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: job-keys.yaml
+      - hasDocuments:
+          count: 0
+        template: configmap-keys.yaml
+
+  - it: lance le script dans l'image de la passerelle, celle qui a Python
+    template: job-keys.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^ghcr\\.io/berriai/litellm:v[0-9.]+@sha256:[0-9a-f]{64}$"
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - python
+            - /keys/provision-keys.py
+            - /keys/keys.json
+
+  - it: donne au Job la clé maître et la valeur de chaque clé, depuis les Secrets qui les contiennent
+    template: job-keys.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LITELLM_MASTER_KEY
+            valueFrom:
+              secretKeyRef:
+                name: gateway-auth
+                key: master-key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KEY_0
+            valueFrom:
+              secretKeyRef:
+                name: assistant-key
+                key: key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KEY_1
+            valueFrom:
+              secretKeyRef:
+                name: mail-key
+                key: token
+
+  - it: indique au script où est la passerelle, ce qu'il faut garder et quelles clés enregistrer
+    template: configmap-keys.yaml
+    asserts:
+      - equal:
+          path: data["keys.json"]
+          value: '{"base_url":"http://RELEASE-NAME-twake-gateway:4000","keys":[{"alias":"assistant","env":"KEY_0","models":[],"service":"twake-assistant"},{"alias":"mail","env":"KEY_1","models":["chat"],"service":"twake-mail"}],"managed_by":"twake-gateway:RELEASE-NAME-twake-gateway","prune":true,"wait_seconds":240}'
+
+  - it: joint le Service sur le port qu'on lui donne
+    template: configmap-keys.yaml
+    set:
+      service.port: 8080
+      fullnameOverride: gw
+    asserts:
+      - matchRegex:
+          path: data["keys.json"]
+          pattern: '"base_url":"http://gw:8080"'
+      - matchRegex:
+          path: data["keys.json"]
+          pattern: '"managed_by":"twake-gateway:gw"'
+
+  - it: garde les clés des applications qui ne sont plus listées quand on le lui demande
+    template: configmap-keys.yaml
+    set:
+      keys.prune: false
+    asserts:
+      - matchRegex:
+          path: data["keys.json"]
+          pattern: '"prune":false'
+
+  - it: attend la passerelle aussi longtemps qu'on le lui dit, et laisse un peu plus de temps au Job
+    set:
+      keys.waitSeconds: 600
+    asserts:
+      - matchRegex:
+          path: data["keys.json"]
+          pattern: '"wait_seconds":600'
+        template: configmap-keys.yaml
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 900
+        template: job-keys.yaml
+
+  - it: livre le script avec les clés, dans la même ConfigMap que celle que le Job monte
+    asserts:
+      - matchRegex:
+          path: data["provision-keys.py"]
+          pattern: "def plan\\(config, values, registered\\):"
+        template: configmap-keys.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: keys
+            configMap:
+              name: RELEASE-NAME-twake-gateway-keys
+        template: job-keys.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: keys
+            mountPath: /keys
+            readOnly: true
+        template: job-keys.yaml
+
+  - it: étiquette son pod à part des réplicas, pour qu'aucun Service ni budget de la passerelle ne le compte
+    template: job-keys.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: keys
+
+  - it: s'exécute sans privilège et sans jeton de l'API Kubernetes, comme les réplicas
+    template: job-keys.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: abandonne après quelques essais plutôt que de boucler
+    template: job-keys.yaml
+    asserts:
+      - equal:
+          path: spec.backoffLimit
+          value: 2
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+
+  - it: refuse deux applications de même nom, qui ne feraient qu'une clé
+    set:
+      keys.apps:
+        - name: assistant
+          service: a
+          existingSecret: one
+        - name: assistant
+          service: b
+          existingSecret: two
+    asserts:
+      - failedTemplate:
+          errorPattern: assistant
+        template: configmap-keys.yaml
+
+  - it: refuse une application sans le Secret qui contient sa clé
+    set:
+      keys.apps:
+        - name: assistant
+          service: a
+    asserts:
+      - failedTemplate:
+          errorPattern: existingSecret
+        template: configmap-keys.yaml
+
+  - it: refuse un nom qui ne suit pas la règle d'alias du chart (LiteLLM ne contrôle la sienne que sur demande)
+    set:
+      keys.apps:
+        - name: "bad name"
+          service: a
+          existingSecret: one
+    asserts:
+      - failedTemplate:
+          errorPattern: "keys[/.]apps[/.]0[/.]name"
+        template: configmap-keys.yaml
+
+  - it: refuse une option d'application qu'il ne connaît pas, qui est une faute de frappe d'une option qu'il connaît
+    set:
+      keys.apps:
+        - name: assistant
+          service: a
+          existingSecret: one
+          modles:
+            - chat
+    asserts:
+      - failedTemplate:
+          errorPattern: modles
+        template: configmap-keys.yaml
+
+  # Kubernetes refuse un Job dont le nom dépasse 63 caractères (ses pods sont étiquetés avec ce nom). Le chart
+  # construit, à partir de celui de la release (63 caractères au plus), un nom auquel il ajoute un suffixe : il coupe
+  # ce nom pour que l'ensemble tienne.
+  - it: nomme le Job des clés d'après la release quand son nom est court
+    set:
+      fullnameOverride: gw
+    template: job-keys.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: gw-keys
+
+  # 45 a, un tiret, 17 b : 63 caractères, le nom le plus long que reçoit une release.
+  - it: coupe le nom du Job des clés à 63 caractères, suffixe compris
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbb
+    template: job-keys.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: "^a{45}-b{12}-keys$"

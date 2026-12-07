@@ -18,3 +18,18 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: "WARNING: `models` is empty"
+
+  - it: renvoie aux logs du Job qui enregistre les clés
+    values:
+      - values/required.yaml
+      - values/keys.yaml
+    asserts:
+      - matchRegexRaw:
+          pattern: "logs job/RELEASE-NAME-twake-gateway-keys"
+      - matchRegexRaw:
+          pattern: "registers the 2 key"
+
+  - it: dit qu'aucune clé n'est enregistrée quand aucune application n'est listée
+    asserts:
+      - matchRegexRaw:
+          pattern: "No key is registered by this chart"

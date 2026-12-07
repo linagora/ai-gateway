@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["image", "replicaCount", "auth", "database", "retention"],
+  "required": ["image", "replicaCount", "auth", "database", "retention", "keys"],
   "properties": {
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
@@ -151,6 +151,34 @@
             "resources": { "type": "object" }
           }
         }
+      }
+    },
+    "keys": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "prune": { "type": "boolean" },
+        "waitSeconds": { "type": "integer", "minimum": 10 },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "service", "existingSecret"],
+            "properties": {
+              "name": {
+                "description": "L'alias de la clé dans LiteLLM : 2 à 255 caractères, alphanumériques aux deux bouts, a-zA-Z0-9_-/.@ à l'intérieur. C'est la règle du chart ; LiteLLM n'applique la même règle que lorsque litellm.enable_key_alias_format_validation vaut true.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-/.@]{0,253}[A-Za-z0-9]$"
+              },
+              "service": { "type": "string", "minLength": 1 },
+              "existingSecret": { "type": "string", "minLength": 1 },
+              "secretKey": { "type": "string", "minLength": 1 },
+              "models": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "resources": { "type": "object" }
       }
     }
   }

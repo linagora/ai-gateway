@@ -189,3 +189,34 @@ retention:
         memory: 64Mi
       limits:
         memory: 256Mi
+
+# --- Clés des applications ----------------------------------------------------------------------------------
+# Une clé par application. Un Job, après chaque installation et chaque mise à jour, enregistre les clés dans LiteLLM
+# par son API de gestion, avec le service nommé dans les métadonnées de la clé : les relevés d'usage le portent, et
+# c'est la seule source de ce service qu'une application ne peut pas choisir. Les valeurs des clés sont dans des
+# Secrets que vous possédez, pour que l'application et la passerelle lisent le même Secret.
+keys:
+  enabled: true
+  # Supprime les clés que ce chart a enregistrées pour une application qui n'est plus listée. Les clés créées d'une
+  # autre manière ne sont jamais touchées.
+  prune: true
+  # Secondes que le Job attend la passerelle avant d'échouer. Helm attend aussi le Job, 5 minutes sauf si
+  # `helm --timeout` en décide autrement : relevez les deux ensemble.
+  waitSeconds: 240
+  # L'alias suit une règle du chart : 2 à 255 caractères, des lettres et des chiffres aux deux bouts, et _-/.@ à
+  # l'intérieur (LiteLLM a la même règle, mais ne l'applique que si litellm.enable_key_alias_format_validation vaut
+  # true, ce qui n'est pas le cas par défaut).
+  # - name: assistant               # l'alias de la clé dans LiteLLM
+  #   service: twake-assistant      # metadata.service
+  #   existingSecret: assistant-key # Secret qui porte la clé : "sk-" au début, 16 caractères au moins en tout
+  #   secretKey: key                # son entrée dans le Secret, `key` si elle est omise
+  #   models: []                    # noms des modèles que la clé peut appeler ; vide = tous
+  # Aucun Job ne s'exécute tant que la liste est vide : pour retirer la dernière clé, supprimez-la par l'API
+  # d'administration.
+  apps: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi

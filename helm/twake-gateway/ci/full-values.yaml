@@ -33,6 +33,18 @@ migration:
 env:
   LITELLM_LOCAL_MODEL_COST_MAP: "True"
 
+keys:
+  apps:
+    - name: assistant
+      service: twake-assistant
+      existingSecret: assistant-key
+    - name: mail
+      service: twake-mail
+      existingSecret: mail-key
+      secretKey: token
+      models:
+        - example-chat
+
 serviceAccount:
   create: true
   annotations:
