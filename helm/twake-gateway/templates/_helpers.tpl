@@ -127,31 +127,42 @@ transmet (litellm/proxy/litellm_pre_call_utils.py, add_headers_to_llm_call).
 {{- end }}
 
 {{/*
-L'environnement du courtier où le module des relevés d'usage publie.
-Le module n'existe pas encore et sera maître de ces noms : les templates les définissent ici, et nulle part ailleurs,
-pour que les renommer revienne à modifier ce bloc.
+L'environnement du courtier où le module des relevés d'usage (infra/litellm/releve.py) publie. Le module ne lit que
+deux variables, et ce bloc est le seul endroit des templates qui les nomme :
+- AI_USAGE_AMQP_URL, l'adresse entière du courtier (amqp:// ou amqps://, avec l'utilisateur et le mot de passe), lue
+  dans la clé d'un Secret parce qu'elle porte le mot de passe. Sans elle, le module est inactif. Le nom de l'échange
+  est une constante du module, et le TLS vient du schéma amqps://.
+- AI_USAGE_DEPLOYMENT, le nom du déploiement, que le module écrit dans chaque relevé. Il le valide en entier avec
+  [a-z0-9][a-z0-9-]{0,62} quand l'adresse est donnée, et LiteLLM ne démarre pas s'il ne convient pas : le rendu l'exige
+  donc d'abord, avec le même motif.
 */}}
 {{- define "twake-gateway.brokerEnv" -}}
-- name: AI_USAGE_AMQP_HOST
-  value: {{ .Values.broker.host | quote }}
-- name: AI_USAGE_AMQP_PORT
-  value: {{ .Values.broker.port | toString | quote }}
-- name: AI_USAGE_AMQP_VHOST
-  value: {{ .Values.broker.vhost | quote }}
-- name: AI_USAGE_AMQP_EXCHANGE
-  value: {{ .Values.broker.exchange | quote }}
-- name: AI_USAGE_AMQP_TLS
-  value: {{ .Values.broker.tls | toString | quote }}
-- name: AI_USAGE_AMQP_USERNAME
+{{- $deployment := .Values.broker.deployment | default "" | toString -}}
+{{- $format := join " " (list
+      "Format : minuscules, chiffres et tirets, de 1 à 63 caractères,"
+      "le premier étant une lettre ou un chiffre.") -}}
+{{- /* Le motif ci-dessous est celui du module : [a-z0-9][a-z0-9-]{0,62}, en entier. */ -}}
+{{- if eq $deployment "" -}}
+{{- fail (join " " (list
+      "broker.deployment est obligatoire quand broker.enabled est vrai : c'est le nom de ce déploiement"
+      "(AI_USAGE_DEPLOYMENT), que le module des relevés d'usage écrit dans chaque relevé et sans lequel il"
+      "empêche LiteLLM de démarrer."
+      $format)) -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,62}$" $deployment) -}}
+{{- fail (join " " (list
+      (printf "broker.deployment %q n'est pas un nom valable : le module des relevés d'usage empêcherait LiteLLM"
+        $deployment)
+      "de démarrer (AI_USAGE_DEPLOYMENT)."
+      $format)) -}}
+{{- end -}}
+- name: AI_USAGE_AMQP_URL
   valueFrom:
     secretKeyRef:
       name: {{ .Values.broker.existingSecret }}
-      key: {{ .Values.broker.usernameKey }}
-- name: AI_USAGE_AMQP_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.broker.existingSecret }}
-      key: {{ .Values.broker.passwordKey }}
+      key: {{ .Values.broker.urlKey }}
+- name: AI_USAGE_DEPLOYMENT
+  value: {{ $deployment | quote }}
 {{- end }}
 
 {{/* L'environnement de la base, lu par LiteLLM (DATABASE_*) et par psql (PG*). */}}

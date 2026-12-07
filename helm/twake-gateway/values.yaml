@@ -241,16 +241,20 @@ keys:
       memory: 256Mi
 
 # --- Relevés d'usage ----------------------------------------------------------------------------------------
-# Le courtier où publie le module des relevés d'usage, sur l'échange `ai-usage`. Le module n'existe pas encore : ces
-# réglages parviennent à la passerelle comme variables d'environnement, nommées dans templates/_helpers.tpl.
+# Le module des relevés d'usage (infra/litellm/releve.py) publie, après chaque appel de modèle, un relevé sur l'échange
+# `ai-usage` d'un RabbitMQ, où le service de quotas le compte. Il ne lit que deux variables d'environnement, que ces
+# réglages posent (templates/_helpers.tpl) : AI_USAGE_AMQP_URL et AI_USAGE_DEPLOYMENT. Le nom de l'échange est une
+# constante du module, et le TLS vient du schéma de l'adresse (amqps://). Sans adresse, le module est inactif et ne
+# publie rien : c'est le cas tant que `enabled` est faux. Le module demande aussi le client AMQP `aio-pika`, que l'image
+# de LiteLLM n'a pas : voir README.md.
 broker:
   enabled: false
-  host: ""
-  port: 5672
-  vhost: /
-  exchange: ai-usage
-  tls: false
-  # Nom d'un Secret qui porte le nom d'utilisateur et le mot de passe.
+  # AI_USAGE_DEPLOYMENT : le nom de ce déploiement de la passerelle, écrit dans chaque relevé (et non le Deployment
+  # Kubernetes). Minuscules, chiffres et tirets, de 1 à 63 caractères, le premier étant une lettre ou un chiffre.
+  # Obligatoire quand `enabled` est vrai : le rendu échoue sans lui, parce que LiteLLM ne démarrerait pas.
+  deployment: ""
+  # AI_USAGE_AMQP_URL : un Secret du namespace dont la clé `urlKey` porte l'adresse entière du courtier, amqp:// ou
+  # amqps:// (TLS), avec l'utilisateur et le mot de passe, encodés en pourcentage s'ils ont des caractères réservés.
+  # Elle porte le mot de passe : jamais dans les values.
   existingSecret: ""
-  usernameKey: username
-  passwordKey: password
+  urlKey: url

@@ -47,7 +47,7 @@ keys:
 
 broker:
   enabled: true
-  host: broker
+  deployment: example
   existingSecret: gateway-broker
 
 serviceAccount:

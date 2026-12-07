@@ -291,11 +291,34 @@ Ce que les réglages peuvent et ne peuvent pas faire :
 
 ## Relevés d'usage
 
-Les valeurs `broker.*` donnent à la passerelle la connexion au courtier sur lequel le module des relevés d'usage publie
-(hôte, port, vhost, échange, TLS, et un Secret avec l'utilisateur et le mot de passe). Elles parviennent aux pods sous
-la forme des variables d'environnement `AI_USAGE_AMQP_*` définies dans `templates/_helpers.tpl`. Le module n'existe pas
-encore : **les noms de ses variables sont provisoires**. L'image de LiteLLM n'a pas de
-client AMQP : le module peut avoir besoin d'une image qui en dérive.
+Le module des relevés d'usage (`infra/litellm/releve.py`, dans une pull request à venir de ce dépôt) publie, après
+chaque appel de modèle, un relevé sur l'échange `ai-usage` d'un RabbitMQ, où le service de quotas le compte. Il ne lit
+que deux variables d'environnement, que le chart pose quand `broker.enabled` est vrai (`templates/_helpers.tpl`) :
+
+- `AI_USAGE_AMQP_URL` : l'adresse entière du courtier, `amqp://` ou `amqps://`, avec l'utilisateur et le mot de passe,
+  encodés en pourcentage s'ils ont des caractères réservés. Comme elle porte le mot de passe, le chart la lit dans la
+  clé `broker.urlKey` (`url` par défaut) du Secret `broker.existingSecret`, que le déploiement crée :
+  `kubectl create secret generic gateway-broker --from-literal=url='amqps://<utilisateur>:<mot de passe>@<hôte>:5671/'`.
+  Le module recommande `amqps://` pour un courtier hors du réseau privé du déploiement, parce que les relevés citent des
+  adresses de courriel. Sans cette variable, le module est inactif et ne publie rien. Une adresse qui n'est ni `amqp://`
+  ni `amqps://` avec un hôte, ou dont le port est faux, empêche LiteLLM de démarrer.
+- `AI_USAGE_DEPLOYMENT` : le nom de ce déploiement de la passerelle, que le module écrit dans chaque relevé
+  (`broker.deployment` ; il n'a rien à voir avec le Deployment Kubernetes). Minuscules, chiffres et tirets, 63
+  caractères au plus, le premier étant une lettre ou un chiffre. Le module le valide ainsi quand l'adresse est donnée,
+  et LiteLLM ne démarre pas s'il ne convient pas : le rendu du chart échoue d'abord, avec un message qui dit pourquoi.
+
+Le nom de l'échange, `ai-usage`, est une constante du module, et le déploiement du courtier le déclare : le module ne le
+déclare pas. Le TLS vient du schéma `amqps://` de l'adresse. Ni l'un ni l'autre n'est un réglage du chart, qui refuse
+les réglages `broker.*` qu'il ne connaît pas.
+
+Deux choses restent à faire avant que la passerelle publie, avec le module :
+
+- **L'image.** Le module a besoin du client AMQP `aio-pika` et refuse de démarrer sans lui. L'image de LiteLLM, celle
+  que le chart épingle par défaut, ne l'a pas : `infra/litellm/Dockerfile`, de la même pull request, l'ajoute. Avec
+  `broker.enabled`, `image.*` doit donc désigner une image construite avec lui.
+- **Le chargement du module.** Le chart ne charge pas encore `releve.py` : son fichier n'est pas dans
+  `files/modules/`, et la liste `callbacks` de `templates/_helpers.tpl` ne cite que la garde. Cela se fait quand le
+  module est fusionné ; `helm/tests/check.sh` signalera alors la différence avec `infra/litellm/config.yaml`.
 
 ## Ce que le chart laisse au déploiement
 

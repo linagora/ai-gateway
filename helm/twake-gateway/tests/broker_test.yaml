@@ -1,4 +1,6 @@
 suite: connexion au courtier des relevés d'usage
+# Le module des relevés d'usage ne lit que deux variables : AI_USAGE_AMQP_URL (l'adresse entière du courtier, mot de
+# passe compris) et AI_USAGE_DEPLOYMENT (le nom du déploiement, qui doit être valable quand l'adresse est donnée).
 templates:
   - deployment.yaml
   - configmap.yaml
@@ -11,126 +13,242 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AI_USAGE_AMQP_HOST
+            name: AI_USAGE_AMQP_URL
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_DEPLOYMENT
           any: true
 
-  - it: donne à la passerelle l'adresse, l'échange et les identifiants du courtier
+  - it: donne à la passerelle l'adresse du courtier, lue dans un Secret, et le nom du déploiement
     template: deployment.yaml
     set:
       broker:
         enabled: true
-        host: broker
+        deployment: example
         existingSecret: gateway-broker
     asserts:
       - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_URL
+            valueFrom:
+              secretKeyRef:
+                name: gateway-broker
+                key: url
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_DEPLOYMENT
+            value: example
+
+  - it: suit la clé du Secret qu'on lui donne
+    template: deployment.yaml
+    set:
+      broker:
+        enabled: true
+        deployment: example
+        existingSecret: gateway-broker
+        urlKey: amqp-url
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_AMQP_URL
+            valueFrom:
+              secretKeyRef:
+                name: gateway-broker
+                key: amqp-url
+
+  - it: ne pose aucune autre variable du courtier que les deux que le module lit
+    template: deployment.yaml
+    set:
+      broker:
+        enabled: true
+        deployment: example
+        existingSecret: gateway-broker
+    asserts:
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_HOST
-            value: broker
-      - contains:
+          any: true
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_PORT
-            value: "5672"
-      - contains:
+          any: true
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_VHOST
-            value: /
-      - contains:
+          any: true
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_EXCHANGE
-            value: ai-usage
-      - contains:
+          any: true
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_TLS
-            value: "false"
-      - contains:
+          any: true
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_USERNAME
-            valueFrom:
-              secretKeyRef:
-                name: gateway-broker
-                key: username
-      - contains:
+          any: true
+      - notContains:
           path: spec.template.spec.containers[0].env
           content:
             name: AI_USAGE_AMQP_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: gateway-broker
-                key: password
+          any: true
 
-  - it: suit le port, l'hôte virtuel, l'échange, le TLS et les clés du Secret qu'on lui donne
-    template: deployment.yaml
+  - it: refuse un courtier sans le Secret qui contient son adresse
     set:
       broker:
         enabled: true
-        host: broker
-        port: 5671
-        vhost: gateway
-        exchange: usage
-        tls: true
-        existingSecret: gateway-broker
-        usernameKey: user
-        passwordKey: pass
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AI_USAGE_AMQP_PORT
-            value: "5671"
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AI_USAGE_AMQP_VHOST
-            value: gateway
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AI_USAGE_AMQP_EXCHANGE
-            value: usage
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AI_USAGE_AMQP_TLS
-            value: "true"
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AI_USAGE_AMQP_USERNAME
-            valueFrom:
-              secretKeyRef:
-                name: gateway-broker
-                key: user
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AI_USAGE_AMQP_PASSWORD
-            valueFrom:
-              secretKeyRef:
-                name: gateway-broker
-                key: pass
-
-  - it: refuse un courtier sans adresse
-    set:
-      broker:
-        enabled: true
-        existingSecret: gateway-broker
-    asserts:
-      - failedTemplate:
-          errorPattern: "broker[/.]host"
-        template: deployment.yaml
-
-  - it: refuse un courtier sans le Secret qui contient ses identifiants
-    set:
-      broker:
-        enabled: true
-        host: broker
+        deployment: example
     asserts:
       - failedTemplate:
           errorPattern: "broker[/.]existingSecret"
         template: deployment.yaml
+
+  - it: refuse un réglage de l'ancienne connexion, que le module ne lit pas
+    set:
+      broker:
+        enabled: true
+        deployment: example
+        existingSecret: gateway-broker
+        host: broker
+    asserts:
+      - failedTemplate:
+          errorPattern: "broker.*host"
+        template: deployment.yaml
+
+  # Le nom est validé comme le module le valide (releve.py : [a-z0-9][a-z0-9-]{0,62}, en entier), pour que le rendu
+  # échoue avec ce message plutôt que LiteLLM au démarrage.
+  - it: refuse un courtier sans nom de déploiement, et dit pourquoi
+    set:
+      broker:
+        enabled: true
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment est obligatoire quand broker\.enabled est vrai.*AI_USAGE_DEPLOYMENT.*minuscules, chiffres et tirets'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement avec une majuscule, et le cite
+    set:
+      broker:
+        enabled: true
+        deployment: Example
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment "Example" n.est pas un nom valable.*minuscules, chiffres et tirets'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement avec un tiret bas
+    set:
+      broker:
+        enabled: true
+        deployment: my_gateway
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment "my_gateway" n.est pas un nom valable'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement avec un point
+    set:
+      broker:
+        enabled: true
+        deployment: my.gateway
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment "my.gateway" n.est pas un nom valable'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement avec une espace
+    set:
+      broker:
+        enabled: true
+        deployment: "my gateway"
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment "my gateway" n.est pas un nom valable'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement qui commence par un tiret
+    set:
+      broker:
+        enabled: true
+        deployment: "-example"
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment "-example" n.est pas un nom valable'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement de 64 caractères
+    set:
+      broker:
+        enabled: true
+        deployment: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: 'broker\.deployment "a{64}" n.est pas un nom valable.*63 caractères'
+        template: deployment.yaml
+
+  - it: refuse un nom de déploiement qui n'est pas du texte
+    set:
+      broker:
+        enabled: true
+        deployment: 123
+        existingSecret: gateway-broker
+    asserts:
+      - failedTemplate:
+          errorPattern: "broker[/.]deployment"
+        template: deployment.yaml
+
+  - it: accepte un nom de 63 caractères, et tout ce que le module accepte
+    template: deployment.yaml
+    set:
+      broker:
+        enabled: true
+        deployment: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        existingSecret: gateway-broker
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_DEPLOYMENT
+            value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: accepte un nom qui commence par un chiffre et qui a des tirets
+    template: deployment.yaml
+    set:
+      broker:
+        enabled: true
+        deployment: 1-gateway-
+        existingSecret: gateway-broker
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_USAGE_DEPLOYMENT
+            value: 1-gateway-
+
+  - it: ne vérifie pas le nom tant que le courtier n'est pas activé
+    template: deployment.yaml
+    set:
+      broker:
+        deployment: Not A Name
+    asserts:
+      - isKind:
+          of: Deployment
