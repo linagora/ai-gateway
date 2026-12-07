@@ -38,3 +38,6 @@ dist/
 *.log
 # Octets compilés de Python, que produit le contrôle de syntaxe de la CI (py_compile)
 __pycache__/
+
+# Sorties de la recette kind du chart Helm
+helm/tests/kind/out/
