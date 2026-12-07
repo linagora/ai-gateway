@@ -45,6 +45,13 @@ celle de la production (libsndfile 1.2.0 livrée avec soundfile, compilée avec 
 n'annonce que les formats que Scaleway a aussi transcrits : ni OGG Vorbis, pas essayé, ni AIFF, absent de sa liste.
 L'image arm64, sous le même digest (postes Mac), prend la libsndfile 1.2.2 du système, compilée sans MP3 : le MP3 y est
 refusé.
+
+Identifiant de la personne (safety_identifier, le paramètre d'OpenAI par lequel une application nomme l'utilisateur final) :
+LiteLLM le transmet à l'amont tel qu'il l'a reçu, par la conversation (gpt_transformation.py, get_supported_openai_params) comme
+par les embeddings, où additional_drop_params ne le retire pas (observé au banc sur la 1.102.1). Il identifie la personne, et
+les modèles de Scaleway derrière la passerelle sont de niveau Expérimental : données publiques seulement. La garde le retire de
+la requête, sans la refuser, avant tout appel de l'amont. LiteLLM le lit à l'arrivée de la requête (auth_utils.py,
+get_end_user_id_from_request_body) pour l'utilisateur final de son journal : le retirer ici ne change pas ce journal.
 """
 import sys
 
@@ -59,6 +66,9 @@ PARAMETRES_INTERDITS = frozenset({
     "fallbacks", "context_window_fallbacks", "content_policy_fallbacks",
 })
 
+
+# Paramètres que la garde retire de la requête avant l'amont, sans la refuser (voir plus haut).
+PARAMETRES_RETIRES = ("safety_identifier",)
 
 # Types d'appel des API d'images et de vidéos : image_generation, aimage_edit, avideo_generation…
 MOTIFS_APPELS_REFUSES = ("image", "video")
@@ -179,6 +189,8 @@ class GardePasserelle(CustomLogger):
         if interdits:
             raise RefusDeLaGarde(f"Paramètre refusé par la passerelle LINAGORA : {', '.join(interdits)}. "
                                  "Le modèle et le fournisseur sont fixés par la passerelle.")
+        for parametre in PARAMETRES_RETIRES:
+            data.pop(parametre, None)
         if any(motif in str(call_type) for motif in ("anthropic_messages", "responses")) and preferences_fournisseur_declarees(data.get("model")):
             raise RefusDeLaGarde(REFUS_API_RESPONSES)
         if "transcription" in str(call_type):

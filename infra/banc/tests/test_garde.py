@@ -1,4 +1,5 @@
-"""Les refus de la garde (infra/litellm/garde.py) : la requête ne part pas au faux modèle, et l'appelant lit le texte du refus."""
+"""La garde (infra/litellm/garde.py) : ses refus (la requête ne part pas au faux modèle, et l'appelant lit le texte du refus) et
+ce qu'elle retire d'une requête qu'elle laisse passer."""
 from support.audio import recette, wav
 from support.banc import CONVERSATION, EMBEDDINGS, CasBanc
 
@@ -57,6 +58,31 @@ class TestGardeParametres(CasBanc):
         reponse = self.transcrire("extrait.ogg", "audio/ogg", recette("extrait.ogg"), preset="autre-reglage")
 
         self.assertRefuse(reponse, refus_de_parametre("preset"))
+
+
+class TestGardeParametresRetires(CasBanc):
+    """Un paramètre que la garde retire sans refuser la requête : la requête passe, et le modèle ne le reçoit pas."""
+
+    PERSONNE = "email:alice@example.org"
+
+    def test_safety_identifier_n_atteint_pas_le_modele_par_la_conversation(self):
+        reponse = self.conversation(safety_identifier=self.PERSONNE)
+
+        self.assertEqual(reponse.statut, 200, reponse.texte)
+        [appel] = self.modele.appels
+        self.assertEqual(appel.chemin, "/v1/chat/completions")
+        self.assertNotIn("safety_identifier", appel.corps)
+        self.assertEqual(appel.corps["messages"][-1]["content"], "Bonjour ?", "le reste de la requête est passé")
+
+    def test_safety_identifier_n_atteint_pas_le_modele_par_les_embeddings(self):
+        reponse = self.passerelle.appeler("POST", "/v1/embeddings", {
+            "model": EMBEDDINGS, "input": "un", "safety_identifier": self.PERSONNE})
+
+        self.assertEqual(reponse.statut, 200, reponse.texte)
+        [appel] = self.modele.appels
+        self.assertEqual(appel.chemin, "/v1/embeddings")
+        self.assertNotIn("safety_identifier", appel.corps)
+        self.assertEqual(reponse.json()["data"][0]["index"], 0, "les embeddings reviennent")
 
 
 class TestGardeAudio(CasBanc):
