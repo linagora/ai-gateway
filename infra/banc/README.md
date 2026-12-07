@@ -65,7 +65,7 @@ Différent, et pourquoi :
 | Fichier | Ce qu'il vérifie |
 |---|---|
 | [`tests/test_requetes.py`](tests/test_requetes.py) | Chaque sorte de requête (conversation, conversation en flux, embeddings, transcription) traverse la passerelle jusqu'au faux modèle, et sa réponse revient ; la passerelle appelle le modèle avec sa propre clé |
-| [`tests/test_garde.py`](tests/test_garde.py) | Les refus de la garde : un paramètre qui changerait de modèle ou de fournisseur, et un fichier audio dont la durée est illisible. La requête refusée ne part pas au modèle, et le message d'erreur est le texte du refus |
+| [`tests/test_garde.py`](tests/test_garde.py) | Les refus de la garde : un paramètre qui changerait de modèle ou de fournisseur, et un fichier audio dont la durée est illisible. La requête refusée ne part pas au modèle, et le message d'erreur est le texte du refus. Et ce qu'elle retire d'une requête qu'elle laisse passer : `safety_identifier`, que le modèle ne reçoit ni par la conversation ni par les embeddings |
 | [`tests/test_voisins.py`](tests/test_voisins.py) | Les outils du banc : le faux service de quotas répond et note ses appels, un voisin arrêté revient au test suivant, une consigne mal orthographiée est refusée, le courtier rend les messages publiés |
 
 ## Ajouter les tests d'un module
