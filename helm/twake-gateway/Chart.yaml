@@ -1,0 +1,18 @@
+apiVersion: v2
+name: twake-gateway
+description: >-
+  A Twake gateway: LiteLLM (community edition) with the modules of linagora/ai-gateway and its journal
+  database.
+type: application
+# Valeurs provisoires : le workflow de publication y met la version du tag (helm package --version, --app-version).
+version: 0.0.0-dev
+appVersion: "0.0.0-dev"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/linagora/ai-gateway
+sources:
+  - https://github.com/linagora/ai-gateway
+keywords:
+  - litellm
+  - llm
+  - gateway
+  - twake

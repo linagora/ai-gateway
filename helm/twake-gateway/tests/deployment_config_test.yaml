@@ -1,0 +1,30 @@
+suite: la passerelle lit sa configuration dans la ConfigMap
+# Le Deployment calcule le condensat de la ConfigMap : les deux sont générés.
+templates:
+  - deployment.yaml
+  - configmap.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: monte la configuration et les modules là où pointe --config, en lecture seule
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /app/passerelle
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: RELEASE-NAME-twake-gateway-config
+
+  - it: remplace les pods quand la configuration ou un module change
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: "^[0-9a-f]{64}$"

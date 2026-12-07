@@ -1,0 +1,123 @@
+{{/* Nom du chart, et des ressources de la release. */}}
+{{- define "twake-gateway.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "twake-gateway.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Le nom d'un Job ou d'un CronJob de la release : le nom complet, tronqué pour que lui et le suffixe tiennent dans la
+longueur que Kubernetes autorise (63 pour un Job, dont les pods portent son nom en étiquette ; 52 pour un CronJob, dont
+les Jobs en ajoutent 11).
+Prend un dict : "context" est la racine, "suffix" la partie, "limit" la longueur maximale du nom.
+*/}}
+{{- define "twake-gateway.jobName" -}}
+{{- $tail := printf "-%s" .suffix -}}
+{{- printf "%s%s" (include "twake-gateway.fullname" .context | trunc (int (sub (int .limit) (len $tail))) | trimSuffix "-") $tail -}}
+{{- end }}
+
+{{- define "twake-gateway.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/*
+Les étiquettes par lesquelles le Service, le budget de perturbation et le Deployment sélectionnent les réplicas.
+Les pods des Jobs portent un autre composant, pour qu'aucun d'eux ne soit jamais compté parmi les réplicas.
+*/}}
+{{- define "twake-gateway.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "twake-gateway.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: gateway
+{{- end }}
+
+{{- define "twake-gateway.labels" -}}
+helm.sh/chart: {{ include "twake-gateway.chart" . }}
+{{ include "twake-gateway.selectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/*
+Les étiquettes d'une partie autre que la passerelle. Prend un dict : "context" est la racine, "component" la partie.
+*/}}
+{{- define "twake-gateway.componentLabels" -}}
+helm.sh/chart: {{ include "twake-gateway.chart" .context }}
+app.kubernetes.io/name: {{ include "twake-gateway.name" .context }}
+app.kubernetes.io/instance: {{ .context.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+app.kubernetes.io/version: {{ .context.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .context.Release.Service }}
+{{- end }}
+
+{{- define "twake-gateway.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (include "twake-gateway.fullname" .) .Values.serviceAccount.name }}
+{{- else }}
+{{- default "default" .Values.serviceAccount.name }}
+{{- end }}
+{{- end }}
+
+{{/* repository:tag, suivi de @digest quand il y en a un. Prend le dictionnaire de l'image. */}}
+{{- define "twake-gateway.imageRef" -}}
+{{- if .digest }}
+{{- printf "%s:%s@%s" .repository .tag .digest }}
+{{- else }}
+{{- printf "%s:%s" .repository .tag }}
+{{- end }}
+{{- end }}
+
+{{/*
+config.yaml de LiteLLM. Les réglages du déploiement viennent d'abord, et ceux qui appartiennent au chart les écrasent,
+notamment la clé maître, ce que le journal conserve, et les callbacks, où se trouve la garde de la passerelle.
+*/}}
+{{- define "twake-gateway.config" -}}
+{{- $general := mustMergeOverwrite (deepCopy .Values.litellm.generalSettings) (dict
+      "master_key" "os.environ/LITELLM_MASTER_KEY"
+      "store_model_in_db" .Values.litellm.storeModelInDb
+      "store_prompts_in_spend_logs" false
+      "maximum_spend_logs_retention_period" (printf "%dd" (int .Values.retention.days))
+      "maximum_spend_logs_cleanup_cron" .Values.retention.journal.cron
+      "user_api_key_cache_ttl" (int .Values.litellm.userApiKeyCacheTtl)) -}}
+{{- $litellm := mustMergeOverwrite (deepCopy .Values.litellm.litellmSettings) (dict
+      "callbacks" (list "garde.garde")
+      "custom_provider_map" (list
+        (dict "provider" "typesafe" "custom_handler" "jev.jev")
+        (dict "provider" "vllm-sr" "custom_handler" "jev.jev"))) -}}
+{{- $config := dict "general_settings" $general "litellm_settings" $litellm -}}
+{{- if .Values.models }}{{ $_ := set $config "model_list" .Values.models }}{{ end -}}
+{{- if .Values.litellm.routerSettings }}{{ $_ := set $config "router_settings" .Values.litellm.routerSettings }}{{ end -}}
+{{- toYaml $config -}}
+{{- end }}
+
+{{/* L'environnement de la base, lu par LiteLLM (DATABASE_*) et par psql (PG*). */}}
+{{- define "twake-gateway.databaseEnv" -}}
+- name: DATABASE_HOST
+  value: {{ printf "%s:%d" .Values.database.host (int .Values.database.port) | quote }}
+- name: DATABASE_NAME
+  value: {{ .Values.database.name | quote }}
+- name: DATABASE_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret }}
+      key: {{ .Values.database.usernameKey }}
+- name: DATABASE_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret }}
+      key: {{ .Values.database.passwordKey }}
+{{- with .Values.database.sslMode }}
+- name: DATABASE_SSLMODE
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}

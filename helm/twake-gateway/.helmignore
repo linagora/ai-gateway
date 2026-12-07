@@ -1,0 +1,11 @@
+# Hors du chart empaqueté : ses tests et les valeurs avec lesquelles ils l'installent.
+tests/
+ci/
+.git/
+.gitignore
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.DS_Store

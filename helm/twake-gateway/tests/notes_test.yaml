@@ -1,0 +1,20 @@
+suite: ce que l'installation dit à la personne qui déploie
+templates:
+  - NOTES.txt
+values:
+  - values/required.yaml
+tests:
+  - it: avertit que la passerelle n'a aucun modèle à appeler quand aucun n'est déclaré
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: `models` is empty"
+
+  - it: ne dit rien des modèles dès qu'un est déclaré
+    set:
+      models:
+        - model_name: example-chat
+          litellm_params:
+            model: openai/upstream-model
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "WARNING: `models` is empty"

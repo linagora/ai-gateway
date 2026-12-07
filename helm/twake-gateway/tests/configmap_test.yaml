@@ -1,0 +1,144 @@
+suite: configuration et modules de la passerelle
+templates:
+  - configmap.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: porte la configuration et les deux modules d'infra/litellm
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - isNotNullOrEmpty:
+          path: data["config.yaml"]
+      - matchRegex:
+          path: data["garde.py"]
+          pattern: "(?m)^garde = GardePasserelle\\(\\)$"
+      - matchRegex:
+          path: data["jev.py"]
+          pattern: "(?m)^jev = Jev\\(\\)$"
+
+  - it: lit la clé maître dans l'environnement, jamais dans le fichier
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  master_key: os.environ/LITELLM_MASTER_KEY$"
+
+  - it: ne stocke ni les prompts ni les réponses dans le journal
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  store_prompts_in_spend_logs: false$"
+
+  - it: charge la garde et le fournisseur de l'API de décision comme le fait infra/litellm/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  callbacks:\\n  - garde.garde$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  - custom_handler: jev.jev\\n    provider: typesafe$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  - custom_handler: jev.jev\\n    provider: vllm-sr$"
+
+  - it: garde le journal 30 jours, nettoyé à 03:00
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  maximum_spend_logs_retention_period: 30d$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  maximum_spend_logs_cleanup_cron: 0 3 \\* \\* \\*$"
+
+  - it: garde le journal autant de jours que l'indique retention.days
+    set:
+      retention.days: 7
+      retention.journal.cron: "15 4 * * *"
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  maximum_spend_logs_retention_period: 7d$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  maximum_spend_logs_cleanup_cron: 15 4 \\* \\* \\*$"
+
+  - it: borne le délai d'une clé révoquée comme le fait infra/litellm/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  user_api_key_cache_ttl: 5$"
+
+  - it: garde les modèles dans le fichier seulement, sauf si on lui demande de les stocker en base
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  store_model_in_db: false$"
+
+  - it: stocke les modèles en base quand on le demande
+    set:
+      litellm.storeModelInDb: true
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  store_model_in_db: true$"
+
+  - it: écarte les paramètres qu'un modèle ne connaît pas, comme le fait le déploiement compose
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  drop_params: true$"
+
+  - it: dirige un modèle vers un amont compatible OpenAI, dont l'api_base et la clé viennent de l'environnement
+    set:
+      models:
+        - model_name: example-chat
+          litellm_params:
+            model: openai/upstream-model
+            api_base: os.environ/UPSTREAM_API_BASE
+            api_key: os.environ/UPSTREAM_API_KEY
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^model_list:\\n- litellm_params:\\n    api_base: os.environ/UPSTREAM_API_BASE\\n    api_key: os.environ/UPSTREAM_API_KEY\\n    model: openai/upstream-model\\n  model_name: example-chat$"
+
+  - it: ne déclare aucune liste de modèles quand le déploiement n'en donne aucune
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "model_list"
+
+  - it: transmet à LiteLLM d'autres réglages du déploiement
+    set:
+      litellm.generalSettings:
+        disable_error_logs: true
+      litellm.routerSettings:
+        num_retries: 1
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  disable_error_logs: true$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^router_settings:\\n  num_retries: 1$"
+
+  - it: ne laisse rien remplacer ce qui relève du chart
+    set:
+      litellm.generalSettings:
+        master_key: sk-from-values
+        maximum_spend_logs_retention_period: 365d
+        store_prompts_in_spend_logs: true
+      litellm.litellmSettings:
+        callbacks: []
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  master_key: os.environ/LITELLM_MASTER_KEY$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  maximum_spend_logs_retention_period: 30d$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  store_prompts_in_spend_logs: false$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  callbacks:\\n  - garde.garde$"

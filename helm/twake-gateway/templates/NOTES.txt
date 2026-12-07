@@ -1,0 +1,13 @@
+Twake gateway {{ include "twake-gateway.fullname" . }}: {{ .Values.replicaCount }} replicas behind the Service {{ include "twake-gateway.fullname" . }}, port {{ .Values.service.port }}.
+
+From inside the cluster, with the key of an app:
+
+  curl http://{{ include "twake-gateway.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/v1/models \
+    -H "Authorization: Bearer $KEY"
+{{- if not .Values.models }}
+
+WARNING: `models` is empty: the gateway has no model to call. Declare them in the values.
+{{- end }}
+
+The admin API (/key, /user, /model, ...) answers on the same port, to the master key. Keep the Service inside the
+cluster, or filter those routes in front of it.
