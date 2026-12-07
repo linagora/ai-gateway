@@ -1,0 +1,6 @@
+# Ce qu'un déploiement doit fournir, et rien d'autre : lint et rendu se font avec les valeurs par défaut du chart.
+auth:
+  existingSecret: gateway-auth
+database:
+  host: postgres
+  existingSecret: gateway-db

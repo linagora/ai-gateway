@@ -1,0 +1,260 @@
+# Valeurs du chart de la passerelle Twake (une release = une passerelle).
+#
+# Un déploiement doit fournir trois valeurs, que values.schema.json refuse vides : auth.existingSecret,
+# database.host et database.existingSecret. Le chart ne crée aucun Secret : tous les identifiants sont lus dans un
+# Secret du namespace que possède le déploiement.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  # L'image LiteLLM : celle de infra/.env.example, la version sur laquelle les modules ont été écrits et testés.
+  repository: ghcr.io/berriai/litellm
+  tag: v1.102.1
+  # Épinglée par condensat, comme l'exige le dépôt ; le tag dit seulement de quelle version il s'agit. Vide = par tag.
+  digest: sha256:87f34979b9f8cb274fac90ca8a4fdda07d8480de22755562a26adeb95ce20d02
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Au moins deux (values.schema.json) : un appel reçoit encore une réponse pendant qu'un réplica est remplacé ou perdu.
+replicaCount: 2
+
+# Processus LiteLLM par réplica, comme dans infra/docker-compose.yml (--num_workers).
+numWorkers: 2
+
+# Secondes qu'un réplica peut mettre à démarrer avant d'être redémarré ; ses migrations y sont comptées quand
+# `migration.enabled` est false.
+startupSeconds: 300
+
+# Le budget de perturbation maintient un réplica en service pendant les vidanges de nœuds.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+service:
+  type: ClusterIP
+  port: 4000
+  annotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# infra/docker-compose.yml donne 3 Go au conteneur ; pas de limite de CPU, qui briderait les réponses.
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    memory: 3Gi
+
+podSecurityContext: {}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  seccompProfile:
+    type: RuntimeDefault
+
+# Les réplicas se répartissent sur les nœuds quand ils le peuvent. Une contrainte sans labelSelector vise les pods de
+# cette release.
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podLabels: {}
+podAnnotations: {}
+# Un réplica qu'on arrête dispose de ce délai, en tout, avant que Kubernetes le tue, preStopSleepSeconds compris. Une
+# fois le signal reçu, le serveur cesse d'accepter des connexions et attend les appels en cours sans limite propre
+# (LiteLLM lance uvicorn sans timeout_graceful_shutdown) : un appel qui dépasse ce qu'il reste de ce délai est coupé ;
+# relevez-le donc à la durée du plus long appel qu'un déploiement continu peut rencontrer.
+terminationGracePeriodSeconds: 60
+# Secondes pendant lesquelles un réplica continue de servir après qu'on lui a demandé de s'arrêter, avant que LiteLLM
+# reçoive le signal. Le Service met un moment à cesser de lui envoyer des appels, et les appels envoyés à ce moment-là
+# rencontreraient un serveur qui refuse les connexions. Ce temps fait partie de terminationGracePeriodSeconds.
+# 0 = pas d'attente. Exécute `sleep` dans le conteneur (la recette kind vérifie qu'il le peut).
+preStopSleepSeconds: 5
+
+# --- Secrets du déploiement ---------------------------------------------------------------------------------
+auth:
+  # OBLIGATOIRE. Nom d'un Secret qui porte la clé maître et la clé de salage de LiteLLM. La clé maître ouvre l'API
+  # d'administration : ne la donnez pas aux applications. La clé de salage chiffre ce que LiteLLM stocke dans sa base
+  # (identifiants de fournisseurs des modèles ajoutés par l'API) : on ne peut plus la changer une fois des données
+  # stockées.
+  existingSecret: ""
+  masterKeyKey: master-key
+  saltKeyKey: salt-key
+
+# --- Base de données ----------------------------------------------------------------------------------------
+# PostgreSQL, hors du chart. Contient le journal (LiteLLM_SpendLogs), les clés et leurs tables journalières de dépense.
+# Le rôle donné à la passerelle crée et migre les tables (voir `migration` plus bas) : il doit pouvoir créer des
+# tables, comme le fait le propriétaire de la base.
+database:
+  host: ""
+  port: 5432
+  name: litellm
+  # disable, prefer ou require : les modes que connaît Prisma, avec lequel LiteLLM lit la base
+  # (litellm/proxy/db/db_url_settings.py, ligne 224) ; le CronJob de la purge reçoit le même. Les modes qui vérifient
+  # le certificat du serveur ont besoin de son autorité de certification (CA) dans les pods, que le chart ne monte pas.
+  # Vide = pas de réglage.
+  sslMode: ""
+  # OBLIGATOIRE. Nom d'un Secret qui porte le nom et le mot de passe du rôle.
+  existingSecret: ""
+  usernameKey: username
+  passwordKey: password
+
+# Les tables sont créées et migrées par un Job que Helm lance avant chaque installation et chaque mise à jour, et les
+# réplicas n'y touchent pas (DISABLE_SCHEMA_UPDATE=true). Le chart de LiteLLM fait de même : des réplicas qui migrent
+# d'eux-mêmes se font concurrence sur une même base à chaque déploiement continu. false : pas de Job, et chaque réplica
+# migre à son démarrage.
+migration:
+  enabled: true
+  backoffLimit: 3
+  # Secondes que le Job peut prendre, nouvelles tentatives comprises. Helm attend le Job au plus la durée de
+  # `--timeout` (5 minutes par défaut : `helm install --help`), ce qu'une première installation peut dépasser, avec
+  # l'image à tirer et une base vide à migrer : donnez un `--timeout` plus long.
+  activeDeadlineSeconds: 1800
+  resources: {}
+
+# --- LiteLLM ------------------------------------------------------------------------------------------------
+litellm:
+  # false : les modèles sont ceux de `models` plus bas, les mêmes sur chaque réplica et dans git. true laisse aussi
+  # l'API et l'interface d'administration ajouter des modèles dans la base, comme le fait infra/docker-compose.yml.
+  storeModelInDb: false
+  # Secondes pendant lesquelles un réplica se souvient d'une clé valide. Une clé révoquée dans la base cesse de
+  # fonctionner dans ce délai, sur chaque réplica (infra/litellm/config.yaml en donne la raison).
+  userApiKeyCacheTtl: 5
+  # Ce que LiteLLM retire de la requête d'un modèle avant de l'envoyer à l'amont (`additional_drop_params` dans les
+  # litellm_params du modèle). `user` est l'identifiant de la personne derrière l'appel : la passerelle le garde
+  # (journal, tables par utilisateur final), mais l'amont (une autre passerelle, un fournisseur) ne reçoit plus ce
+  # champ. La liste vaut pour chaque modèle de `models`, chat et embeddings compris ; un modèle qui fixe lui-même
+  # `additional_drop_params`, même vide, garde le sien. Elle ne vaut pas pour un modèle de transcription, c'est-à-dire
+  # dont `model_info.mode` est `audio_transcription` : LiteLLM ne lui transmet pas `user` de toute façon, et il
+  # ajouterait la liste au formulaire de la requête (`additional_drop_params[]`), ce qu'un amont strict peut refuser.
+  # Un `additional_drop_params` que ce modèle fixe lui-même s'applique quand même. Ce que reçoit l'amont est décrit
+  # dans README.md.
+  additionalDropParams:
+    - user
+  # Réglages supplémentaires pour config.yaml, fusionnés sous ceux qui appartiennent au chart : callbacks (la garde),
+  # fournisseurs personnalisés, rétention, master_key et transmission des en-têtes du client à l'amont
+  # (forward_client_headers_to_llm_api, model_group_settings) ne peuvent pas être remplacés d'ici.
+  generalSettings: {}
+  litellmSettings:
+    drop_params: true
+  routerSettings: {}
+
+# Les modèles du déploiement, au format du `model_list` de LiteLLM. `openai/<name>` avec un api_base atteint tout
+# amont compatible avec OpenAI, une autre passerelle LiteLLM comprise. Donnez l'api_base et la clé sous la forme
+# `os.environ/NAME`, et fixez NAME avec `env` (une valeur) ou `secretEnv` (un Secret) plus bas, pour que ni l'un ni
+# l'autre ne soit dans git. Exemple :
+#
+#   models:
+#     - model_name: example-chat           # le nom que les applications appellent
+#       litellm_params:
+#         model: openai/upstream-model     # le nom que l'amont connaît
+#         api_base: os.environ/UPSTREAM_API_BASE
+#         api_key: os.environ/UPSTREAM_API_KEY
+#     - model_name: example-transcription
+#       litellm_params:
+#         model: openai/upstream-transcription-model
+#         api_base: os.environ/UPSTREAM_API_BASE
+#         api_key: os.environ/UPSTREAM_API_KEY
+#       model_info:
+#         mode: audio_transcription        # un modèle de transcription n'a pas litellm.additionalDropParams
+models: []
+
+# Environnement de la passerelle : des valeurs simples (des commutateurs)...
+env: {}
+# ...et les comptes des fournisseurs, lus dans des Secrets du namespace ; un Secret peut porter l'api_base et la clé.
+#   - name: UPSTREAM_API_BASE
+#     secretName: upstream-account
+#     secretKey: api-base
+#   - name: UPSTREAM_API_KEY
+#     secretName: upstream-account
+#     secretKey: api-key
+secretEnv: []
+
+# --- Rétention ----------------------------------------------------------------------------------------------
+# Un seul nombre règle les deux : le journal et les tables journalières par utilisateur final gardent au plus ce nombre
+# de jours.
+retention:
+  days: 30
+  journal:
+    # Le nettoyage de LiteLLM_SpendLogs que fait LiteLLM lui-même
+    # (general_settings.maximum_spend_logs_retention_period), exécuté par chaque réplica. Cron, cinq champs, dans le
+    # fuseau horaire du pod.
+    cron: "0 3 * * *"
+  purge:
+    # LiteLLM n'a pas de réglage pour LiteLLM_DailyEndUserSpend, qui nomme chaque utilisateur final (une ligne par
+    # utilisateur final, clé, modèle, fournisseur, point d'accès et jour : la clé unique de la table dans le
+    # schema.prisma de LiteLLM) : un CronJob supprime les jours plus anciens que retention.days, puis les utilisateurs
+    # finaux restés sans ligne et sans réglage propre dans LiteLLM_EndUserTable.
+    enabled: true
+    schedule: "30 3 * * *"
+    idleEndUsers: true
+    # Seul psql s'y exécute.
+    image:
+      repository: postgres
+      tag: "18.6"
+      digest: sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+
+# --- Clés des applications ----------------------------------------------------------------------------------
+# Une clé par application. Un Job, après chaque installation et chaque mise à jour, enregistre les clés dans LiteLLM
+# par son API de gestion, avec le service nommé dans les métadonnées de la clé : les relevés d'usage le portent, et
+# c'est la seule source de ce service qu'une application ne peut pas choisir. Les valeurs des clés sont dans des
+# Secrets que vous possédez, pour que l'application et la passerelle lisent le même Secret.
+keys:
+  enabled: true
+  # Supprime les clés que ce chart a enregistrées pour une application qui n'est plus listée. Les clés créées d'une
+  # autre manière ne sont jamais touchées.
+  prune: true
+  # Secondes que le Job attend la passerelle avant d'échouer. Helm attend aussi le Job, 5 minutes sauf si
+  # `helm --timeout` en décide autrement : relevez les deux ensemble.
+  waitSeconds: 240
+  # L'alias suit une règle du chart : 2 à 255 caractères, des lettres et des chiffres aux deux bouts, et _-/.@ à
+  # l'intérieur (LiteLLM a la même règle, mais ne l'applique que si litellm.enable_key_alias_format_validation vaut
+  # true, ce qui n'est pas le cas par défaut).
+  # - name: assistant               # l'alias de la clé dans LiteLLM
+  #   service: twake-assistant      # metadata.service
+  #   existingSecret: assistant-key # Secret qui porte la clé : "sk-" au début, 16 caractères au moins en tout
+  #   secretKey: key                # son entrée dans le Secret, `key` si elle est omise
+  #   models: []                    # noms des modèles que la clé peut appeler ; vide = tous
+  # Aucun Job ne s'exécute tant que la liste est vide : pour retirer la dernière clé, supprimez-la par l'API
+  # d'administration.
+  apps: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# --- Relevés d'usage ----------------------------------------------------------------------------------------
+# Le module des relevés d'usage (infra/litellm/releve.py) publie, après chaque appel de modèle, un relevé sur l'échange
+# `ai-usage` d'un RabbitMQ, où le service de quotas le compte. Il ne lit que deux variables d'environnement, que ces
+# réglages posent (templates/_helpers.tpl) : AI_USAGE_AMQP_URL et AI_USAGE_DEPLOYMENT. Le nom de l'échange est une
+# constante du module, et le TLS vient du schéma de l'adresse (amqps://). Sans adresse, le module est inactif et ne
+# publie rien : c'est le cas tant que `enabled` est faux. Le module demande aussi le client AMQP `aio-pika`, que l'image
+# de LiteLLM n'a pas : voir README.md.
+broker:
+  enabled: false
+  # AI_USAGE_DEPLOYMENT : le nom de ce déploiement de la passerelle, écrit dans chaque relevé (et non le Deployment
+  # Kubernetes). Minuscules, chiffres et tirets, de 1 à 63 caractères, le premier étant une lettre ou un chiffre.
+  # Obligatoire quand `enabled` est vrai : le rendu échoue sans lui, parce que LiteLLM ne démarrerait pas.
+  deployment: ""
+  # AI_USAGE_AMQP_URL : un Secret du namespace dont la clé `urlKey` porte l'adresse entière du courtier, amqp:// ou
+  # amqps:// (TLS), avec l'utilisateur et le mot de passe, encodés en pourcentage s'ils ont des caractères réservés.
+  # Elle porte le mot de passe : jamais dans les values.
+  existingSecret: ""
+  urlKey: url

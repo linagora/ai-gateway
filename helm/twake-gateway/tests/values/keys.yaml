@@ -1,0 +1,12 @@
+# Deux applications, la seconde avec sa propre clé de Secret et une liste restreinte de modèles.
+keys:
+  apps:
+    - name: assistant
+      service: twake-assistant
+      existingSecret: assistant-key
+    - name: mail
+      service: twake-mail
+      existingSecret: mail-key
+      secretKey: token
+      models:
+        - chat

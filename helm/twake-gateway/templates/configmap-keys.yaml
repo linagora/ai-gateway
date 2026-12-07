@@ -1,0 +1,32 @@
+{{- if and .Values.keys.enabled .Values.keys.apps }}
+{{- $seen := dict }}
+{{- $keys := list }}
+{{- range $index, $app := .Values.keys.apps }}
+{{- if hasKey $seen $app.name }}
+{{- fail (printf "keys.apps: %q is listed twice; the name of an app is the alias of its key, and an alias is one key" $app.name) }}
+{{- end }}
+{{- $_ := set $seen $app.name true }}
+{{- $keys = append $keys (dict
+      "alias" $app.name
+      "service" $app.service
+      "models" ($app.models | default list)
+      "env" (printf "KEY_%d" $index)) }}
+{{- end }}
+{{- $fullname := include "twake-gateway.fullname" . }}
+{{- $config := dict
+      "base_url" (printf "http://%s:%d" $fullname (int .Values.service.port))
+      "managed_by" (printf "twake-gateway:%s" $fullname)
+      "prune" .Values.keys.prune
+      "wait_seconds" (int .Values.keys.waitSeconds)
+      "keys" $keys }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-keys
+  labels:
+    {{- include "twake-gateway.componentLabels" (dict "context" . "component" "keys") | nindent 4 }}
+data:
+  keys.json: {{ toJson $config | quote }}
+  provision-keys.py: |
+    {{- .Files.Get "files/provision-keys.py" | nindent 4 }}
+{{- end }}

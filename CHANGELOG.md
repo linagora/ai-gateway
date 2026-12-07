@@ -14,6 +14,13 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
   checks that each kind of request (chat, streamed chat, embeddings, transcription) gets its answer and that the
   guard's refusals (forbidden parameters, audio whose duration cannot be read) reach the caller as the refusal text.
   The gateway itself does not change.
+- Operations: the Helm chart `helm/twake-gateway` deploys one gateway on Kubernetes with the guard and the provider
+  modules of `infra/litellm`: two replicas or more behind a disruption budget, the database migrated by a Job before
+  they start, the models and provider accounts from the values and Secrets, one key per app registered by a Job with
+  its service in the key's metadata, and the journal and the daily tables per end user kept 30 days. The person's
+  identifier (`user`) is removed from every request before it reaches the upstream of a model, chat and embeddings
+  included, and the client's headers are never forwarded to it. Each version tag publishes it to
+  `oci://ghcr.io/linagora/charts/twake-gateway`.
 
 ## [1.6.1] - 2026-11-22
 

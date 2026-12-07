@@ -1,0 +1,133 @@
+# Chart Helm de la passerelle (helm/twake-gateway).
+#
+# - À chaque pull request qui touche le chart, les modules qu'il embarque (infra/litellm) ou les images que le chart
+#   reprend (infra/.env.example) : les vérifications qui n'ont pas besoin de cluster, les mêmes commandes que
+#   `helm/tests/check.sh` (lint, tests unitaires des manifestes, kubeconform, images et réglages comparés à infra/,
+#   script de création des clés).
+# - À chaque tag de version vX.Y.Z : ces vérifications, la recette dans un cluster kind (`helm/tests/kind/run.sh`),
+#   puis la publication du chart sur ghcr.io (`helm push` vers oci://ghcr.io/linagora/charts), comme le fait
+#   linagora/twake-directory-manager pour son chart (.github/workflows/release.yml, job `helm`). Le chart prend la
+#   version du tag, qui est celle du projet (portal/package.json).
+# - À la demande (workflow_dispatch) : les vérifications et la recette sur la branche choisie, sans publication.
+name: Chart Helm
+
+on:
+  pull_request:
+    paths:
+      - helm/**
+      - infra/litellm/**
+      - infra/.env.example
+      - .github/workflows/chart.yml
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# Une publication n'est jamais interrompue en cours de route ; les vérifications d'une branche, si.
+concurrency:
+  group: chart-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+# Le dépôt donne aux workflows un jeton en écriture par défaut ; seule la publication en a besoin, et le demande
+# elle-même.
+permissions:
+  contents: read
+
+# Comme les images Docker (CONTRIBUTING.md), les actions sont épinglées par l'empreinte de leur commit, version en
+# commentaire, et le runner par sa version. Les outils téléchargés le sont à une version fixe, et leur empreinte SHA-256
+# est vérifiée. Helm est en version 3, celle des déploiements ; helm-unittest 1.0.3 est celui qui s'y installe.
+jobs:
+  verifications:
+    name: Lint, tests unitaires, manifestes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.4
+      - name: helm-unittest 1.0.3
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/helm-unittest.tgz" \
+            https://github.com/helm-unittest/helm-unittest/releases/download/v1.0.3/helm-unittest-linux-amd64-1.0.3.tgz
+          echo "9761f23d9509c98770c026e019e743b524b57010f4bc29175f78d2582ace0633  $RUNNER_TEMP/helm-unittest.tgz" | sha256sum -c -
+          mkdir -p "$(helm env HELM_PLUGINS)/helm-unittest"
+          tar -xzf "$RUNNER_TEMP/helm-unittest.tgz" -C "$(helm env HELM_PLUGINS)/helm-unittest"
+      - name: kubeconform 0.8.0
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/kubeconform.tgz" \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  $RUNNER_TEMP/kubeconform.tgz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/kubeconform.tgz" -C "$HOME/.local/bin" kubeconform
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: helm/tests/check.sh
+
+  # Deux images à tirer (550 Mo compressés) et un cluster à démarrer. Sur un tag, avant la publication.
+  recette-kind:
+    name: Recette dans un cluster kind
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    needs: verifications
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.4
+      - name: kind 0.33.0
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/kind" https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 "$RUNNER_TEMP/kind" "$HOME/.local/bin/kind"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Recette
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/recette-kind
+        run: helm/tests/kind/run.sh
+      - name: Résultats de la recette (verdicts, journaux, états du cluster)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: recette-kind
+          path: ${{ runner.temp }}/recette-kind/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publication:
+    name: Publication du chart sur ghcr.io
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verifications, recette-kind]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.16.4
+      # Le tag, la version du portail et celle du chart publié doivent être la même : rien n'est publié sinon.
+      - name: Version du tag
+        run: |
+          VERSION=${VERSION#v}
+          if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Le tag $GITHUB_REF_NAME n'est pas de la forme vX.Y.Z"
+            exit 1
+          fi
+          if [[ $(jq -r .version portal/package.json) != "$VERSION" ]]; then
+            echo "::error::portal/package.json est en version $(jq -r .version portal/package.json), le tag en $VERSION"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Empaquetage
+        run: helm package helm/twake-gateway --version "$VERSION" --app-version "$VERSION" --destination "$RUNNER_TEMP/chart"
+      - name: Connexion à ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publication
+        run: helm push "$RUNNER_TEMP/chart/twake-gateway-$VERSION.tgz" oci://ghcr.io/linagora/charts

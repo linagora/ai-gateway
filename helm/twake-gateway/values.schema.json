@@ -1,0 +1,203 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "replicaCount", "auth", "database", "retention", "keys", "broker"],
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "replicaCount": {
+      "description": "Au moins deux, pour qu'un appel reçoive encore une réponse pendant qu'un réplica est remplacé ou perdu.",
+      "type": "integer",
+      "minimum": 2
+    },
+    "numWorkers": { "type": "integer", "minimum": 1 },
+    "startupSeconds": { "type": "integer", "minimum": 10 },
+    "podDisruptionBudget": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minAvailable": { "type": ["integer", "string"] }
+      }
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "annotations": { "type": "object" }
+      }
+    },
+    "serviceAccount": { "type": "object" },
+    "resources": { "type": "object" },
+    "podSecurityContext": { "type": "object" },
+    "securityContext": { "type": "object" },
+    "topologySpreadConstraints": { "type": "array" },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "affinity": { "type": "object" },
+    "podLabels": { "type": "object" },
+    "podAnnotations": { "type": "object" },
+    "terminationGracePeriodSeconds": { "type": "integer", "minimum": 0 },
+    "preStopSleepSeconds": { "type": "integer", "minimum": 0 },
+    "auth": {
+      "type": "object",
+      "required": ["existingSecret"],
+      "properties": {
+        "existingSecret": { "type": "string", "minLength": 1 },
+        "masterKeyKey": { "type": "string", "minLength": 1 },
+        "saltKeyKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "database": {
+      "type": "object",
+      "required": ["host", "existingSecret"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "name": { "type": "string", "minLength": 1 },
+        "sslMode": {
+          "enum": ["", "disable", "prefer", "require"]
+        },
+        "existingSecret": { "type": "string", "minLength": 1 },
+        "usernameKey": { "type": "string", "minLength": 1 },
+        "passwordKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "migration": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "backoffLimit": { "type": "integer", "minimum": 0 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 60 },
+        "resources": { "type": "object" }
+      }
+    },
+    "litellm": {
+      "type": "object",
+      "properties": {
+        "storeModelInDb": { "type": "boolean" },
+        "userApiKeyCacheTtl": { "type": "integer", "minimum": 0 },
+        "additionalDropParams": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "generalSettings": { "type": "object" },
+        "litellmSettings": { "type": "object" },
+        "routerSettings": { "type": "object" }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["model_name", "litellm_params"],
+        "properties": {
+          "model_name": { "type": "string", "minLength": 1 },
+          "litellm_params": {
+            "type": "object",
+            "required": ["model"],
+            "properties": { "model": { "type": "string", "minLength": 1 } }
+          },
+          "model_info": { "type": "object" }
+        }
+      }
+    },
+    "env": { "type": "object" },
+    "secretEnv": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "secretName", "secretKey"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "secretName": { "type": "string", "minLength": 1 },
+          "secretKey": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "required": ["days", "journal", "purge"],
+      "properties": {
+        "days": { "type": "integer", "minimum": 1 },
+        "journal": {
+          "type": "object",
+          "properties": {
+            "cron": { "type": "string", "pattern": "^\\S+( \\S+){4}$" }
+          }
+        },
+        "purge": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "schedule": { "type": "string", "pattern": "^\\S+( \\S+){4}$" },
+            "idleEndUsers": { "type": "boolean" },
+            "image": {
+              "type": "object",
+              "required": ["repository", "tag"],
+              "properties": {
+                "repository": { "type": "string", "minLength": 1 },
+                "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+                "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+                "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+              }
+            },
+            "resources": { "type": "object" }
+          }
+        }
+      }
+    },
+    "keys": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "prune": { "type": "boolean" },
+        "waitSeconds": { "type": "integer", "minimum": 10 },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "service", "existingSecret"],
+            "properties": {
+              "name": {
+                "description": "L'alias de la clé dans LiteLLM : 2 à 255 caractères, alphanumériques aux deux bouts, a-zA-Z0-9_-/.@ à l'intérieur. C'est la règle du chart ; LiteLLM n'applique la même règle que lorsque litellm.enable_key_alias_format_validation vaut true.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-/.@]{0,253}[A-Za-z0-9]$"
+              },
+              "service": { "type": "string", "minLength": 1 },
+              "existingSecret": { "type": "string", "minLength": 1 },
+              "secretKey": { "type": "string", "minLength": 1 },
+              "models": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "resources": { "type": "object" }
+      }
+    },
+    "broker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "deployment": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "urlKey": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
+      "then": {
+        "properties": {
+          "existingSecret": { "minLength": 1 }
+        }
+      }
+    }
+  }
+}
