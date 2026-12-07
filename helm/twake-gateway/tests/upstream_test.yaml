@@ -73,6 +73,34 @@ tests:
           path: data["config.yaml"]
           pattern: "additional_drop_params"
 
+  - it: ne transmet à l'amont aucun en-tête du client
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  forward_client_headers_to_llm_api: false$"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "model_group_settings"
+
+  - it: ne laisse pas le déploiement activer cette transmission, ni pour tous les modèles ni pour certains
+    set:
+      litellm.generalSettings:
+        forward_client_headers_to_llm_api: true
+      litellm.litellmSettings:
+        model_group_settings:
+          forward_client_headers_to_llm_api: ["*"]
+        add_user_information_to_llm_headers: true
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  forward_client_headers_to_llm_api: false$"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "forward_client_headers_to_llm_api: true"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "model_group_settings"
+
   - it: retire user aussi d'un modèle qui ne donne que son nom
     values:
       - values/required.yaml

@@ -472,27 +472,32 @@ scenario_journal() {
 
 # --- ce que l'amont reçoit de l'utilisateur final --------------------------------------------------------------------
 
-upstream_call() { # upstream_call MODÈLE UTILISATEUR [EN-TÊTE] : un appel, et la requête que le modèle factice en a
+upstream_call() { # upstream_call MODÈLE UTILISATEUR [EN-TÊTE]... : un appel, et la requête que le modèle factice en a
   # reçue, en JSON
-  local model=$1 user=$2 header=${3:-}
+  local model=$1 user=$2
+  shift 2
+  local headers=() header
+  for header in "$@"; do headers+=(-H "$header"); done
   stub_clear
-  local body="{\"model\":\"$model\",\"user\":\"$user\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}"
-  if [[ -n $header ]]; then
-    http --bearer "$KEY_ASSISTANT" -H "$header" -d "$body" "$GATEWAY/v1/chat/completions" >/dev/null || true
-  else
-    http --bearer "$KEY_ASSISTANT" -d "$body" "$GATEWAY/v1/chat/completions" >/dev/null || true
-  fi
+  # Le corps porte aussi, dans `metadata`, le détail du service et l'initiateur, comme le prévoient les contrats.
+  local body="{\"model\":\"$model\",\"user\":\"$user\",\"metadata\":{\"service_detail\":\"detail-in-body\",\"initiator\":\"initiator-in-body\"},\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}"
+  http --bearer "$KEY_ASSISTANT" ${headers[@]+"${headers[@]}"} -d "$body" "$GATEWAY/v1/chat/completions" >/dev/null || true
   stub_requests | jq '.requests | map(select(.path == "/v1/chat/completions")) | last'
 }
 
 scenario_upstream_default() {
   local seen
-  seen=$(upstream_call stub-chat typed-user-2 "x-litellm-customer-id: customer-2") || true
+  seen=$(upstream_call stub-chat typed-user-2 "x-litellm-customer-id: customer-2" "x-twake-service-detail: detail-2" \
+    "x-twake-initiator: initiator-2") || true
   echo "$seen" >"$OUT/upstream-default-stub-chat.json"
   check "default config, a model name outside OpenAI's catalog: the upstream receives no user" \
     jq -e '.body | has("user") | not' <<<"$seen"
   check "default config: the upstream receives no x-litellm-customer-id" \
     jq -e '.headers | has("x-litellm-customer-id") | not' <<<"$seen"
+  check "default config: the upstream receives neither x-twake-service-detail nor x-twake-initiator" \
+    jq -e '.headers | (has("x-twake-service-detail") or has("x-twake-initiator")) | not' <<<"$seen"
+  check "default config: the upstream receives no metadata" \
+    jq -e '.body | has("metadata") | not' <<<"$seen"
   seen=$(upstream_call gpt-4o typed-user-3) || true
   echo "$seen" >"$OUT/upstream-default-gpt-4o.json"
   check "default config, a model named like one of OpenAI's catalog: the upstream receives no user either" \
@@ -687,13 +692,15 @@ scenario_purge() {
   check "it keeps what the gateway wrote today" count_at_least 1 "SELECT count(*) FROM \"LiteLLM_DailyEndUserSpend\" WHERE end_user_id = 'typed-user-1'"
 }
 
-# --- ce que la configuration peut faire de l'utilisateur final envoyé à l'amont --------------------------------------
+# --- ce qu'un déploiement ne peut pas faire des en-têtes du client --------------------------------------------------
 
 scenario_upstream_overrides() {
   cat >"$WORKDIR/values-forwarding.yaml" <<EOF
 litellm:
   litellmSettings:
     add_user_information_to_llm_headers: true
+    model_group_settings:
+      forward_client_headers_to_llm_api: ["*"]
   generalSettings:
     forward_client_headers_to_llm_api: true
 keys:
@@ -702,15 +709,18 @@ keys:
       service: twake-assistant
       existingSecret: app-assistant
 EOF
-  check "the gateway restarts with forward_client_headers_to_llm_api" \
+  check "the gateway restarts with a deployment that asks for the forwarding of client headers" \
     helm_up helm-upgrade-forwarding.log -f "$WORKDIR/values-forwarding.yaml"
   local seen
-  seen=$(upstream_call stub-chat typed-user-6 "x-litellm-customer-id: customer-6") || true
+  seen=$(upstream_call stub-chat typed-user-6 "x-litellm-customer-id: customer-6" "x-twake-service-detail: detail-6" \
+    "x-twake-initiator: initiator-6") || true
   echo "$seen" >"$OUT/upstream-forwarding-stub-chat.json"
-  check "with forward_client_headers_to_llm_api, the upstream receives x-litellm-customer-id" \
-    jq -e '.headers["x-litellm-customer-id"] == "customer-6"' <<<"$seen"
-  check "with add_user_information_to_llm_headers too, the upstream receives the end user in x-litellm-user_api_key_end_user_id" \
-    jq -e '.headers["x-litellm-user_api_key_end_user_id"] == "customer-6"' <<<"$seen"
+  check "the chart keeps the client headers away from the upstream, whatever the deployment asks" \
+    jq -e '.headers | (has("x-litellm-customer-id") or has("x-twake-service-detail") or has("x-twake-initiator")) | not' <<<"$seen"
+  check "and no x-litellm-user_api_key_* header either, which add_user_information_to_llm_headers would add to forwarded ones" \
+    jq -e '[.headers | keys[] | select(startswith("x-litellm-user_api_key"))] | length == 0' <<<"$seen"
+  check "the journal still names the customer of the header" \
+    wait_for 180 "journal row of customer-6" count_at_least 1 "SELECT count(*) FROM \"LiteLLM_SpendLogs\" WHERE end_user = 'customer-6'"
 }
 
 # --- la fin ----------------------------------------------------------------------------------------------------------

@@ -138,7 +138,8 @@ litellm:
   additionalDropParams:
     - user
   # Réglages supplémentaires pour config.yaml, fusionnés sous ceux qui appartiennent au chart : callbacks (la garde),
-  # fournisseurs personnalisés, rétention et master_key ne peuvent pas être remplacés d'ici.
+  # fournisseurs personnalisés, rétention, master_key et transmission des en-têtes du client à l'amont
+  # (forward_client_headers_to_llm_api, model_group_settings) ne peuvent pas être remplacés d'ici.
   generalSettings: {}
   litellmSettings:
     drop_params: true

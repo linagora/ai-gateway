@@ -253,7 +253,8 @@ puisse être vérifiée.
 | `user` dans le corps d'une chat completion, vers un modèle dont `additional_drop_params` n'a pas `user`, et dont le nom chez l'amont est dans cette liste (par exemple `gpt-4o`) | oui, tel qu'envoyé | les mêmes lignes |
 | `user` dans le corps d'une requête d'embeddings, vers un modèle dont `additional_drop_params` n'a pas `user`, quel que soit le nom du modèle chez l'amont | oui, tel qu'envoyé (observé avec un nom absent de la liste d'OpenAI, et `drop_params: true`) | `litellm/utils.py`, `get_optional_params_embeddings` : pour le fournisseur `openai`, les paramètres que l'appel a donnés sont gardés tels quels (`optional_params = non_default_params`, lignes 3634 à 3652), et `user` est l'un des trois paramètres d'embeddings d'OpenAI (`litellm/constants.py`, ligne 793) ; `litellm.embedding` le passe (`litellm/main.py`, lignes 6236 à 6244) et le corps envoyé à l'amont reprend ces paramètres (`litellm/llms/openai/openai.py`, ligne 1322) |
 | `user` dans le formulaire d'une transcription | non, avec ou sans liste (observé). Avec la liste par défaut, LiteLLM ajoute au formulaire un champ `additional_drop_params[]`, que l'amont reçoit (observé) : `additional_drop_params: []` sur le modèle de transcription l'évite (observé) | `user` est un paramètre de `litellm.transcription` lui-même (`litellm/main.py`, lignes 7736 à 7750) : il n'est donné qu'au journal (lignes 7805 à 7808), pas aux paramètres de la requête à l'amont (lignes 7792 à 7801) |
-| l'en-tête `x-litellm-customer-id`, ou `x-litellm-end-user-id` | non, pour le chat, les embeddings et la transcription (observé) | ils sont lus comme l'utilisateur final, avant le `user` du corps (`litellm/constants.py`, lignes 1503 à 1508 ; `get_end_user_id_from_request_body`, `litellm/proxy/auth/auth_utils.py`, lignes 1590 à 1633) ; ils ne sont transmis que si `general_settings.forward_client_headers_to_llm_api` est vrai (`litellm/proxy/litellm_pre_call_utils.py`, ligne 1444), et alors tous les en-têtes `x-` partent, sauf `x-stainless-*` (lignes 1271 à 1290) |
+| les en-têtes `x-litellm-customer-id` ou `x-litellm-end-user-id` (la personne), `x-twake-service-detail` et `x-twake-initiator` (le détail du service et l'initiateur, que les contrats prévoient) | non, pour le chat, un flux, les embeddings et la transcription (observé), même quand le déploiement demande de les transmettre : le chart fixe `forward_client_headers_to_llm_api: false` et retire `model_group_settings` (observé) | `x-litellm-customer-id` et `x-litellm-end-user-id` sont lus comme l'utilisateur final, avant le `user` du corps (`litellm/constants.py`, lignes 1503 à 1508 ; `get_end_user_id_from_request_body`, `litellm/proxy/auth/auth_utils.py`, lignes 1590 à 1633). LiteLLM transmet les en-têtes du client, tous ceux qui commencent par `x-` sauf `x-stainless-*` (`litellm/proxy/litellm_pre_call_utils.py`, lignes 1271 à 1290), de deux façons : `general_settings.forward_client_headers_to_llm_api` vrai (ligne 1444), ou, pour les modèles qu'il liste, `litellm_settings.model_group_settings.forward_client_headers_to_llm_api` (lignes 1388 à 1411) |
+| `metadata` dans le corps (le détail du service et l'initiateur, que les contrats prévoient aussi) | non, pour le chat, un flux et les embeddings (observé) | non lu : observé seulement |
 | `safety_identifier` dans le corps | oui, tel qu'envoyé, sur le chat et sur les embeddings (observé à travers la garde) ; `additional_drop_params: [safety_identifier]` le retire sur le chat (observé), pas sur les embeddings (observé) | parmi les paramètres que tout modèle `openai/` prend en charge (`gpt_transformation.py`, ligne 170) |
 | `extra_headers` dans le corps | oui, comme en-têtes de l'appel (observé à travers la garde) | la même liste (ligne 165) |
 | `extra_body` dans le corps | refusé par la garde avec une réponse 400 | `infra/litellm/garde.py` |
@@ -271,11 +272,18 @@ Ce que les réglages peuvent et ne peuvent pas faire :
   verrait plus qu'une clé. Le journal de LiteLLM, lui, prend la personne que l'authentification a fixée
   (`litellm/proxy/auth/user_api_key_auth.py`, ligne 604 ; `litellm_pre_call_utils.py`, ligne 1585), que ce remplacement
   ne change pas.
-- `litellm_settings.add_user_information_to_llm_headers` doit rester non défini : il envoie l'utilisateur final, la clé
-  et l'utilisateur de la clé à l'amont, dans des en-têtes `x-litellm-user_api_key_*` (`litellm_pre_call_utils.py`,
-  ligne 1367).
-- `safety_identifier` : la liste le retire des requêtes de chat, pas des embeddings (observé). `extra_headers` : cela n'a
-  pas été essayé avec la liste. Ce qu'elle ne couvre pas demanderait quelques lignes dans la garde
+- Le chart ne laisse pas le déploiement transmettre les en-têtes du client : `forward_client_headers_to_llm_api` vaut
+  faux, et `litellm.litellmSettings.model_group_settings`, dont c'est le seul réglage (`ModelGroupSettings`,
+  `litellm/types/router.py`, ligne 972), est retiré, quoi que donnent `litellm.generalSettings` et
+  `litellm.litellmSettings`, comme pour les callbacks de la garde. Les tests sont dans `tests/upstream_test.yaml`.
+- `litellm_settings.add_user_information_to_llm_headers` n'agit que sur les en-têtes que LiteLLM transmet :
+  `add_headers_to_llm_call` (`litellm_pre_call_utils.py`, ligne 1357) y ajoute alors l'utilisateur final, la clé et
+  l'utilisateur de la clé, dans des en-têtes `x-litellm-user_api_key_*` (ligne 1367), et n'est appelée que par les deux
+  transmissions ci-dessus (lignes 1408 et 1445), que le chart ferme. Observé : avec ce réglage et les deux
+  transmissions demandées par le déploiement, l'amont ne reçoit aucun en-tête `x-litellm-*` ; avec la transmission
+  ouverte à la main dans le fichier rendu, hors chart, il reçoit tous ceux-là et `x-twake-*`.
+- `safety_identifier` : la liste le retire des requêtes de chat, pas des embeddings (observé). `extra_headers` : cela
+  n'a pas été essayé avec la liste. Ce qu'elle ne couvre pas demanderait quelques lignes dans la garde
   (`infra/litellm/garde.py`).
 
 ## Relevés d'usage

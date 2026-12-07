@@ -79,10 +79,16 @@ app.kubernetes.io/managed-by: {{ .context.Release.Service }}
 
 {{/*
 config.yaml de LiteLLM. Les réglages du déploiement viennent d'abord, et ceux qui appartiennent au chart les écrasent,
-notamment la clé maître, ce que le journal conserve, et les callbacks, où se trouve la garde de la passerelle.
+notamment la clé maître, ce que le journal conserve, les callbacks, où se trouve la garde de la passerelle, et les
+en-têtes du client, que la passerelle ne transmet jamais à l'amont : ils portent la personne (x-litellm-customer-id,
+x-twake-initiator). LiteLLM les transmet par general_settings.forward_client_headers_to_llm_api, et pour certains
+modèles par litellm_settings.model_group_settings, dont c'est le seul réglage (ModelGroupSettings). Il ajoute aussi
+l'utilisateur final à ces en-têtes quand add_user_information_to_llm_headers est vrai, mais seulement quand il en
+transmet (litellm/proxy/litellm_pre_call_utils.py, add_headers_to_llm_call).
 */}}
 {{- define "twake-gateway.config" -}}
 {{- $general := mustMergeOverwrite (deepCopy .Values.litellm.generalSettings) (dict
+      "forward_client_headers_to_llm_api" false
       "master_key" "os.environ/LITELLM_MASTER_KEY"
       "store_model_in_db" .Values.litellm.storeModelInDb
       "store_prompts_in_spend_logs" false
@@ -94,6 +100,7 @@ notamment la clé maître, ce que le journal conserve, et les callbacks, où se 
       "custom_provider_map" (list
         (dict "provider" "typesafe" "custom_handler" "jev.jev")
         (dict "provider" "vllm-sr" "custom_handler" "jev.jev"))) -}}
+{{- $_ := unset $litellm "model_group_settings" -}}
 {{- $config := dict "general_settings" $general "litellm_settings" $litellm -}}
 {{- /*
   Chaque modèle reçoit la liste de litellm.additionalDropParams, sauf s'il fixe lui-même additional_drop_params : un

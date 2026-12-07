@@ -19,7 +19,8 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
   they start, the models and provider accounts from the values and Secrets, one key per app registered by a Job with
   its service in the key's metadata, and the journal and the daily tables per end user kept 30 days. The person's
   identifier (`user`) is removed from every request before it reaches the upstream of a model, chat and embeddings
-  included. Each version tag publishes it to `oci://ghcr.io/linagora/charts/twake-gateway`.
+  included, and the client's headers are never forwarded to it. Each version tag publishes it to
+  `oci://ghcr.io/linagora/charts/twake-gateway`.
 
 ## [1.6.1] - 2026-11-22
 
