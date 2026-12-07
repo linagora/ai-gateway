@@ -123,13 +123,32 @@
     },
     "retention": {
       "type": "object",
-      "required": ["days", "journal"],
+      "required": ["days", "journal", "purge"],
       "properties": {
         "days": { "type": "integer", "minimum": 1 },
         "journal": {
           "type": "object",
           "properties": {
             "cron": { "type": "string", "pattern": "^\\S+( \\S+){4}$" }
+          }
+        },
+        "purge": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "schedule": { "type": "string", "pattern": "^\\S+( \\S+){4}$" },
+            "idleEndUsers": { "type": "boolean" },
+            "image": {
+              "type": "object",
+              "required": ["repository", "tag"],
+              "properties": {
+                "repository": { "type": "string", "minLength": 1 },
+                "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+                "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+                "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+              }
+            },
+            "resources": { "type": "object" }
           }
         }
       }
