@@ -15,6 +15,13 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
   guard's refusals (forbidden parameters, audio whose duration cannot be read) reach the caller as the refusal text.
   The gateway itself does not change.
 
+### Changed
+
+- Gateway: the guard drops `safety_identifier` from requests before the upstream, on chat and on embeddings (LiteLLM
+  forwards it as received, and `additional_drop_params` does not drop it on embeddings). The parameter names the person,
+  and the Scaleway models behind the gateway are of the Experimental level: public data only. The request is not
+  refused, and LiteLLM's journal keeps the end user.
+
 ## [1.6.1] - 2026-11-22
 
 ### Fixed
