@@ -80,6 +80,11 @@ npm run test:e2e       # end-to-end journeys (Playwright), emails checked in Mai
   ```
 
   [`infra/banc/README.md`](infra/banc/README.md) (in French) explains how to add the tests of a module.
+- **Helm chart.** From the root of the repository, `helm/tests/check.sh` runs what needs no cluster (lint,
+  unit tests of the manifests, kubeconform, the images and settings compared with those of `infra/`, the Python
+  tests of the key script and of the stub model) and `helm/tests/kind/run.sh` installs the chart in a throwaway
+  kind cluster (Docker needed). The CI runs the first on each pull request that touches `helm/`,
+  `infra/litellm/` or `infra/.env.example`, and both before it publishes the chart.
 - **Test what you change**, at the right level: pure business rules in unit tests, services against the
   test database, user journeys end to end, gateway modules in the bench. Tests go through public interfaces:
   end-to-end tests find elements by role and label, as users do.
@@ -166,6 +171,9 @@ Before each deployment, the maintainers publish a version:
    (`npm version X.Y.Z --no-git-tag-version`, from `portal/`).
 2. Once it is merged, its merge commit is tagged `vX.Y.Z`, and a GitHub release takes the section of the
    changelog as its notes: `gh release create vX.Y.Z --target <commit> --title vX.Y.Z --notes-file <notes>`.
+   The tag also publishes the Helm chart, in the same version, to
+   `oci://ghcr.io/linagora/charts/twake-gateway` once the chart's checks pass
+   ([`.github/workflows/chart.yml`](.github/workflows/chart.yml)).
 3. That tag is deployed, as described in the installation runbook (phase 9).
 
 ## License
