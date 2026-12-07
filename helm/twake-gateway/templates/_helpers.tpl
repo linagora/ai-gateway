@@ -95,7 +95,19 @@ notamment la clé maître, ce que le journal conserve, et les callbacks, où se 
         (dict "provider" "typesafe" "custom_handler" "jev.jev")
         (dict "provider" "vllm-sr" "custom_handler" "jev.jev"))) -}}
 {{- $config := dict "general_settings" $general "litellm_settings" $litellm -}}
-{{- if .Values.models }}{{ $_ := set $config "model_list" .Values.models }}{{ end -}}
+{{- /*
+  Chaque modèle reçoit la liste de litellm.additionalDropParams, sauf s'il fixe lui-même additional_drop_params : un
+  modèle qui le fait, même avec une liste vide, garde la sienne. Les modèles de values ne sont pas modifiés.
+*/ -}}
+{{- $models := list -}}
+{{- range .Values.models -}}
+{{- $model := deepCopy . -}}
+{{- if and $.Values.litellm.additionalDropParams (not (hasKey $model.litellm_params "additional_drop_params")) -}}
+{{- $_ := set $model.litellm_params "additional_drop_params" (deepCopy $.Values.litellm.additionalDropParams) -}}
+{{- end -}}
+{{- $models = append $models $model -}}
+{{- end -}}
+{{- if $models }}{{ $_ := set $config "model_list" $models }}{{ end -}}
 {{- if .Values.litellm.routerSettings }}{{ $_ := set $config "router_settings" .Values.litellm.routerSettings }}{{ end -}}
 {{- toYaml $config -}}
 {{- end }}

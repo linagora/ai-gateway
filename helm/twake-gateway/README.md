@@ -232,42 +232,51 @@ Les applications peuvent nommer la personne derrière un appel : le champ `user`
 `x-litellm-customer-id`. LiteLLM le garde dans son journal et dans les tables par utilisateur final, que la rétention
 ci-dessus couvre. Cette section traite de l'autre endroit où il pourrait aller : l'amont d'un modèle `openai/<name>` qui
 a une `api_base` (une autre passerelle, par exemple), dont le propre journal garderait alors les identifiants des
-personnes. Ce qui suit est ce que fait LiteLLM v1.102.1 avec les réglages que le chart lui donne par défaut. Cela a été
-observé sur un poste de travail, avec le proxy de cette version devant le modèle factice de la recette kind
-(`helm/tests/kind/stub-model.py`). La recette kind refait les appels de chat (les scénarios `upstream_*`, qui gardent
-ce que le modèle factice a reçu) ; les lignes d'embeddings et de transcription ont été observées de la même façon, avec
-un modèle factice qui répond aussi à ces deux routes, ce que la recette ne rejoue pas. Le code est cité pour que la
-version suivante puisse être vérifiée.
+personnes. **La passerelle ne les lui envoie pas** : un amont peut n'admettre que des données publiques.
+
+Pour `user`, le chart ajoute `additional_drop_params: [user]` aux `litellm_params` de chaque modèle de `models`, chat et
+embeddings compris (valeur `litellm.additionalDropParams`). Un modèle qui fixe lui-même `additional_drop_params`, même
+vide, garde le sien. LiteLLM retire alors `user` quand il prépare la requête pour l'amont, après l'authentification, où
+il prend la personne pour son journal et ses tables par utilisateur final (`litellm/utils.py`,
+`get_end_user_id_for_cost_tracking`, lignes 9660 à 9675).
+
+Ce qui suit est ce que fait LiteLLM v1.102.1 avec la configuration que le chart rend. Cela a été observé sur un poste de
+travail, avec le proxy de cette version devant un modèle factice qui garde ce qu'il reçoit (celui de la recette kind,
+`helm/tests/kind/stub-model.py`, plus deux routes, embeddings et transcription, que la recette ne rejoue pas). La
+recette kind refait les appels de chat (les scénarios `upstream_*`). Le code est cité pour que la version suivante
+puisse être vérifiée.
 
 | Ce que l'application envoie | Cela atteint-il l'amont ? | Où LiteLLM en décide |
 | --- | --- | --- |
-| `user` dans le corps d'une chat completion, vers un modèle dont le nom chez l'amont (`litellm_params.model`, après `openai/`) n'est pas dans la liste des modèles OpenAI de LiteLLM | non : retiré, que `drop_params` soit vrai ou faux | `litellm/llms/openai/chat/gpt_transformation.py`, `get_supported_openai_params` (lignes 142 à 184) n'ajoute `user` que sous la condition `if OpenAIGPTConfig.is_openai_catalog_model(model)` (ligne 180 ; la méthode, ligne 187) ; `user` fait partie des paramètres qui ne sont jamais rejetés comme non pris en charge (`litellm/utils.py`, ligne 4916) |
-| `user` dans le corps d'une chat completion, vers un modèle dont le nom chez l'amont est dans cette liste (par exemple `gpt-4o`) | oui, tel qu'envoyé | les mêmes lignes |
-| `user` dans le corps d'une requête d'embeddings, quel que soit le nom du modèle chez l'amont | oui, tel qu'envoyé (observé avec un nom absent de la liste d'OpenAI, et `drop_params: true`) | `litellm/utils.py`, `get_optional_params_embeddings` : pour le fournisseur `openai`, les paramètres que l'appel a donnés sont gardés tels quels (`optional_params = non_default_params`, lignes 3634 à 3652), et `user` est l'un des trois paramètres d'embeddings d'OpenAI (`litellm/constants.py`, ligne 793) ; `litellm.embedding` le passe (`litellm/main.py`, lignes 6236 à 6244) et le corps envoyé à l'amont reprend ces paramètres (`litellm/llms/openai/openai.py`, ligne 1322) |
-| `user` dans le formulaire d'une transcription | non (observé) | `user` est un paramètre de `litellm.transcription` lui-même (`litellm/main.py`, lignes 7736 à 7750) : il n'est donné qu'au journal (lignes 7805 à 7808), pas aux paramètres de la requête à l'amont (lignes 7792 à 7801) |
+| `user` dans le corps d'une chat completion ou d'une requête d'embeddings, avec la liste par défaut du chart | non : retiré, quel que soit le nom du modèle chez l'amont (observé : un nom de la liste d'OpenAI, un autre nom, un flux, des embeddings) | `additional_drop_params` passe par `_should_drop_param` (`litellm/utils.py`, ligne 3300), appelée pour chaque paramètre par `base_pre_process_non_default_params` (ligne 4036) ; le chat l'utilise par `pre_process_non_default_params` (ligne 4102, appelé ligne 4315 par `get_optional_params`), et les embeddings par `embedding_pre_process_non_default_params` (ligne 4081) |
+| `user` dans le corps d'une chat completion, vers un modèle dont `additional_drop_params` n'a pas `user`, et dont le nom chez l'amont (`litellm_params.model`, après `openai/`) n'est pas dans la liste des modèles OpenAI de LiteLLM | non : retiré, que `drop_params` soit vrai ou faux | `litellm/llms/openai/chat/gpt_transformation.py`, `get_supported_openai_params` (lignes 142 à 184) n'ajoute `user` que sous la condition `if OpenAIGPTConfig.is_openai_catalog_model(model)` (ligne 180 ; la méthode, ligne 187) ; `user` fait partie des paramètres qui ne sont jamais rejetés comme non pris en charge (`litellm/utils.py`, ligne 4916) |
+| `user` dans le corps d'une chat completion, vers un modèle dont `additional_drop_params` n'a pas `user`, et dont le nom chez l'amont est dans cette liste (par exemple `gpt-4o`) | oui, tel qu'envoyé | les mêmes lignes |
+| `user` dans le corps d'une requête d'embeddings, vers un modèle dont `additional_drop_params` n'a pas `user`, quel que soit le nom du modèle chez l'amont | oui, tel qu'envoyé (observé avec un nom absent de la liste d'OpenAI, et `drop_params: true`) | `litellm/utils.py`, `get_optional_params_embeddings` : pour le fournisseur `openai`, les paramètres que l'appel a donnés sont gardés tels quels (`optional_params = non_default_params`, lignes 3634 à 3652), et `user` est l'un des trois paramètres d'embeddings d'OpenAI (`litellm/constants.py`, ligne 793) ; `litellm.embedding` le passe (`litellm/main.py`, lignes 6236 à 6244) et le corps envoyé à l'amont reprend ces paramètres (`litellm/llms/openai/openai.py`, ligne 1322) |
+| `user` dans le formulaire d'une transcription | non, avec ou sans liste (observé). Avec la liste par défaut, LiteLLM ajoute au formulaire un champ `additional_drop_params[]`, que l'amont reçoit (observé) : `additional_drop_params: []` sur le modèle de transcription l'évite (observé) | `user` est un paramètre de `litellm.transcription` lui-même (`litellm/main.py`, lignes 7736 à 7750) : il n'est donné qu'au journal (lignes 7805 à 7808), pas aux paramètres de la requête à l'amont (lignes 7792 à 7801) |
 | l'en-tête `x-litellm-customer-id`, ou `x-litellm-end-user-id` | non, pour le chat, les embeddings et la transcription (observé) | ils sont lus comme l'utilisateur final, avant le `user` du corps (`litellm/constants.py`, lignes 1503 à 1508 ; `get_end_user_id_from_request_body`, `litellm/proxy/auth/auth_utils.py`, lignes 1590 à 1633) ; ils ne sont transmis que si `general_settings.forward_client_headers_to_llm_api` est vrai (`litellm/proxy/litellm_pre_call_utils.py`, ligne 1444), et alors tous les en-têtes `x-` partent, sauf `x-stainless-*` (lignes 1271 à 1290) |
-| `safety_identifier` dans le corps | oui, tel qu'envoyé (observé à travers la garde) | parmi les paramètres que tout modèle `openai/` prend en charge (`gpt_transformation.py`, ligne 170) |
+| `safety_identifier` dans le corps | oui, tel qu'envoyé, sur le chat et sur les embeddings (observé à travers la garde) ; `additional_drop_params: [safety_identifier]` le retire sur le chat (observé), pas sur les embeddings (observé) | parmi les paramètres que tout modèle `openai/` prend en charge (`gpt_transformation.py`, ligne 170) |
 | `extra_headers` dans le corps | oui, comme en-têtes de l'appel (observé à travers la garde) | la même liste (ligne 165) |
 | `extra_body` dans le corps | refusé par la garde avec une réponse 400 | `infra/litellm/garde.py` |
 
 Ce que les réglages peuvent et ne peuvent pas faire :
 
-- `litellm_settings.overwrite_user_with_key_hash: true` remplace `user` par le sha256 de la clé de l'application, pour
-  les modèles qui le transmettent (`litellm_pre_call_utils.py`, lignes 2071 à 2074 et `_stampable_key_hash`,
-  lignes 121 à 132) : l'amont voit alors un pseudonyme par application au lieu d'un par personne. Il se règle dans
-  `litellm.litellmSettings`. Observé aussi sur les embeddings, où `user` est remplacé de la même façon.
-- `additional_drop_params: [user]`, dans les `litellm_params` d'un modèle de `models`, retire `user` des requêtes vers
-  ce modèle : observé sur les embeddings, où rien d'autre ne le retire. LiteLLM passe chaque paramètre par
-  `_should_drop_param` (`litellm/utils.py`, ligne 3300) dans `base_pre_process_non_default_params` (ligne 4036), que le
-  chat utilise aussi (`pre_process_non_default_params`, ligne 4102, appelé ligne 4315 par `get_optional_params`) ; cela
-  n'a pas été observé sur le chat.
+- `litellm.additionalDropParams`, ou `additional_drop_params` dans les `litellm_params` d'un modèle de `models` : ce que
+  LiteLLM retire de la requête vers l'amont. La liste par défaut, `[user]`, retire `user` du chat et des embeddings
+  (observé). Sur un modèle de transcription, `user` n'est pas transmis de toute façon et la liste ajoute un champ au
+  formulaire (voir la table) : y mettre `additional_drop_params: []`.
+- Ne pas régler `litellm_settings.overwrite_user_with_key_hash`. Il remplace `user` par le sha256 de la clé de
+  l'application (`litellm_pre_call_utils.py`, lignes 2071 à 2074), dans `add_litellm_data_to_request`, que la route de
+  chat appelle avant les callbacks de la passerelle (`litellm/proxy/common_request_processing.py`, lignes 1842 et
+  1999) : le module des relevés d'usage, qui doit lire la personne dans `user` ou dans `x-litellm-customer-id`, ne
+  verrait plus qu'une clé. Le journal de LiteLLM, lui, prend la personne que l'authentification a fixée
+  (`litellm/proxy/auth/user_api_key_auth.py`, ligne 604 ; `litellm_pre_call_utils.py`, ligne 1585), que ce remplacement
+  ne change pas.
 - `litellm_settings.add_user_information_to_llm_headers` doit rester non défini : il envoie l'utilisateur final, la clé
   et l'utilisateur de la clé à l'amont, dans des en-têtes `x-litellm-user_api_key_*` (`litellm_pre_call_utils.py`,
   ligne 1367).
-- Aucun réglage ne retire `safety_identifier` ni `extra_headers` : il faudrait quelques lignes dans la garde
+- `safety_identifier` : la liste le retire des requêtes de chat, pas des embeddings (observé). `extra_headers` : cela n'a
+  pas été essayé avec la liste. Ce qu'elle ne couvre pas demanderait quelques lignes dans la garde
   (`infra/litellm/garde.py`).
-
-Le chart ne change aucun de ces comportements.
 
 ## Relevés d'usage
 

@@ -495,10 +495,16 @@ scenario_upstream_default() {
     jq -e '.headers | has("x-litellm-customer-id") | not' <<<"$seen"
   seen=$(upstream_call gpt-4o typed-user-3) || true
   echo "$seen" >"$OUT/upstream-default-gpt-4o.json"
-  check "default config, a model named like one of OpenAI's catalog: the upstream receives the user" \
-    jq -e '.body.user == "typed-user-3"' <<<"$seen"
+  check "default config, a model named like one of OpenAI's catalog: the upstream receives no user either" \
+    jq -e '.body | has("user") | not' <<<"$seen"
+  seen=$(upstream_call gpt-4o-keeps-user typed-user-7) || true
+  echo "$seen" >"$OUT/upstream-default-gpt-4o-keeps-user.json"
+  check "a model that sets an empty additional_drop_params gets the user to the upstream: the default of the chart is what removes it" \
+    jq -e '.body.user == "typed-user-7"' <<<"$seen"
   check "the journal names the customer of the header, which wins over the user of the body" \
     wait_for 180 "journal row of customer-2" count_at_least 1 "SELECT count(*) FROM \"LiteLLM_SpendLogs\" WHERE end_user = 'customer-2'"
+  check "the journal still names the user of a call whose user the upstream did not get" \
+    wait_for 180 "journal row of typed-user-3" count_at_least 1 "SELECT count(*) FROM \"LiteLLM_SpendLogs\" WHERE end_user = 'typed-user-3'"
 }
 
 # --- clés : laissées telles quelles, modifiées, renouvelées, supprimées ----------------------------------------------
@@ -687,7 +693,6 @@ scenario_upstream_overrides() {
   cat >"$WORKDIR/values-forwarding.yaml" <<EOF
 litellm:
   litellmSettings:
-    overwrite_user_with_key_hash: true
     add_user_information_to_llm_headers: true
   generalSettings:
     forward_client_headers_to_llm_api: true
@@ -697,17 +702,9 @@ keys:
       service: twake-assistant
       existingSecret: app-assistant
 EOF
-  check "the gateway restarts with overwrite_user_with_key_hash and forward_client_headers_to_llm_api" \
+  check "the gateway restarts with forward_client_headers_to_llm_api" \
     helm_up helm-upgrade-forwarding.log -f "$WORKDIR/values-forwarding.yaml"
-  local seen key_hash
-  key_hash=$(printf %s "$KEY_ASSISTANT" | openssl dgst -sha256 | awk '{print $NF}')
-  seen=$(upstream_call gpt-4o typed-user-4) || true
-  echo "$seen" >"$OUT/upstream-overwrite-gpt-4o.json"
-  # shellcheck disable=SC2016  # $hash est une variable de jq
-  check "with overwrite_user_with_key_hash, the upstream receives the hash of the key, not the end user" \
-    jq -e --arg hash "$key_hash" '.body.user == $hash' <<<"$seen"
-  check "the journal still names the end user of that call" \
-    wait_for 180 "journal row of typed-user-4" count_at_least 1 "SELECT count(*) FROM \"LiteLLM_SpendLogs\" WHERE end_user = 'typed-user-4'"
+  local seen
   seen=$(upstream_call stub-chat typed-user-6 "x-litellm-customer-id: customer-6") || true
   echo "$seen" >"$OUT/upstream-forwarding-stub-chat.json"
   check "with forward_client_headers_to_llm_api, the upstream receives x-litellm-customer-id" \

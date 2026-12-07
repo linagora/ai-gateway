@@ -17,8 +17,9 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 - Operations: the Helm chart `helm/twake-gateway` deploys one gateway on Kubernetes with the guard and the provider
   modules of `infra/litellm`: two replicas or more behind a disruption budget, the database migrated by a Job before
   they start, the models and provider accounts from the values and Secrets, one key per app registered by a Job with
-  its service in the key's metadata, and the journal and the daily tables per end user kept 30 days. Each version tag
-  publishes it to `oci://ghcr.io/linagora/charts/twake-gateway`.
+  its service in the key's metadata, and the journal and the daily tables per end user kept 30 days. The person's
+  identifier (`user`) is removed from every request before it reaches the upstream of a model, chat and embeddings
+  included. Each version tag publishes it to `oci://ghcr.io/linagora/charts/twake-gateway`.
 
 ## [1.6.1] - 2026-11-22
 

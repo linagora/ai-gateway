@@ -1,0 +1,87 @@
+suite: ce que la passerelle envoie à l'amont de chaque modèle
+templates:
+  - configmap.yaml
+values:
+  - values/required.yaml
+  - values/models.yaml
+tests:
+  - it: retire user de la requête de chaque modèle, du chat aux embeddings
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-chat$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-embedding$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-transcription$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-private$"
+
+  - it: ne laisse aucun modèle sans cette liste
+    asserts:
+      # Les clés d'un modèle sont triées : additional_drop_params passe avant api_base, api_key et model.
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    (?:api_base|api_key|model):"
+
+  - it: laisse un modèle garder sa propre liste, même vide, sans toucher aux autres
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: keeps-default
+          litellm_params:
+            model: openai/a
+        - model_name: keeps-user
+          litellm_params:
+            model: openai/b
+            additional_drop_params: []
+        - model_name: drops-more
+          litellm_params:
+            model: openai/c
+            additional_drop_params: [user, safety_identifier]
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/a\\n  model_name: keeps-default$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params: \\[\\]\\n    model: openai/b\\n  model_name: keeps-user$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    - safety_identifier\\n    model: openai/c\\n  model_name: drops-more$"
+
+  - it: applique à chaque modèle la liste que le déploiement donne
+    set:
+      litellm.additionalDropParams: [user, safety_identifier]
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    - safety_identifier\\n(?:    .*\\n)+  model_name: example-chat$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    - safety_identifier\\n(?:    .*\\n)+  model_name: example-embedding$"
+
+  - it: n'ajoute rien quand le déploiement vide la liste
+    set:
+      litellm.additionalDropParams: []
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "additional_drop_params"
+
+  - it: retire user aussi d'un modèle qui ne donne que son nom
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: bare
+          litellm_params:
+            model: openai/bare-model
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/bare-model\\n  model_name: bare$"

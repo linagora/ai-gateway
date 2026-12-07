@@ -88,6 +88,7 @@
       "properties": {
         "storeModelInDb": { "type": "boolean" },
         "userApiKeyCacheTtl": { "type": "integer", "minimum": 0 },
+        "additionalDropParams": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "generalSettings": { "type": "object" },
         "litellmSettings": { "type": "object" },
         "routerSettings": { "type": "object" }

@@ -99,7 +99,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "(?m)^model_list:\\n- litellm_params:\\n    api_base: os.environ/UPSTREAM_API_BASE\\n    api_key: os.environ/UPSTREAM_API_KEY\\n    model: openai/upstream-model\\n  model_name: example-chat$"
+          pattern: "(?m)^model_list:\\n- litellm_params:\\n    additional_drop_params:\\n    - user\\n    api_base: os.environ/UPSTREAM_API_BASE\\n    api_key: os.environ/UPSTREAM_API_KEY\\n    model: openai/upstream-model\\n  model_name: example-chat$"
 
   - it: ne déclare aucune liste de modèles quand le déploiement n'en donne aucune
     asserts:

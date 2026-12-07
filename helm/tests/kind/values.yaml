@@ -30,9 +30,11 @@ secretEnv:
     secretName: upstream-account
     secretKey: api-key
 
-# Les deux modèles atteignent le modèle factice. Le second va vers l'amont sous le nom d'un modèle du catalogue
-# d'OpenAI, volontairement : LiteLLM traite les deux noms différemment quand il décide de transmettre ou non le `user`
-# d'une requête (voir la section « Ce que l'amont reçoit de l'utilisateur final » de helm/twake-gateway/README.md).
+# Les trois modèles atteignent le modèle factice. Le deuxième va vers l'amont sous le nom d'un modèle du catalogue
+# d'OpenAI, volontairement : sans le retrait que le chart ajoute, LiteLLM lui transmettrait le `user` d'une requête, et
+# pas au premier. Le troisième fixe lui-même une liste vide, ce qui lui rend ce comportement : il montre que le `user`
+# n'arrive pas à l'amont à cause du retrait par défaut, et non pour une autre raison (voir la section « Ce que l'amont
+# reçoit de l'utilisateur final » de helm/twake-gateway/README.md).
 models:
   - model_name: stub-chat
     litellm_params:
@@ -44,6 +46,12 @@ models:
       model: openai/gpt-4o
       api_base: os.environ/UPSTREAM_API_BASE
       api_key: os.environ/UPSTREAM_API_KEY
+  - model_name: gpt-4o-keeps-user
+    litellm_params:
+      model: openai/gpt-4o
+      api_base: os.environ/UPSTREAM_API_BASE
+      api_key: os.environ/UPSTREAM_API_KEY
+      additional_drop_params: []
 
 keys:
   waitSeconds: 1500
