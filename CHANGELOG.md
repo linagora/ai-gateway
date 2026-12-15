@@ -31,6 +31,8 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 - The world zone no longer includes Novita, whose published headquarters are now in China, nor Cohere, now in Canada:
   it keeps only providers headquartered in the United States, as it was defined. The models that still allowed one of
   them are declared again with their current providers, prices and limits (#256).
+- `glm-5.3-flash` leaves out ModelRun, whose shorter context and output (393,216 and 32,768 tokens) would have been
+  declared for the model once declared again (#256).
 
 ## [1.6.1] - 2026-11-22
 
