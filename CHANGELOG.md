@@ -9,6 +9,13 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ### Added
 
+- Models: DeepSeek V4.1 Flash 1214, the December 14 update of DeepSeek V4.1 Flash, at the N1 Public level through
+  OpenRouter. No provider serves it in the EU: it runs in the world zone, capped at the price of V4.1 Flash ($0.21 /
+  $0.84 per million tokens), without Featherless, whose shorter context and output would have been declared for the
+  model (#253).
+- Models: DeepSeek Flash Latest (`deepseek-flash-latest`), OpenRouter's alias for the latest DeepSeek Flash model, now
+  DeepSeek V4.1 Flash 1214, with the same zone, price cap and providers. The OpenRouter sync declares an alias with the
+  endpoints, prices and limits of its current target, and its plan reports a change of target (#253).
 - Operations: a bench of the gateway's modules (`infra/banc`) runs on every pull request. It starts the production
   LiteLLM image with its configuration and the guard, against a fake model, a fake quota service and a RabbitMQ, and
   checks that each kind of request (chat, streamed chat, embeddings, transcription) gets its answer and that the
