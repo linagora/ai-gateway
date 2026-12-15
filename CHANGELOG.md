@@ -28,6 +28,9 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
   ($0.13 / $0.495 per million tokens), without CoreWeave, whose shorter context would have been declared for the model,
   nor Wafer, whose cached input price would have raised the model's declared one. Its only European provider stopped
   serving it, and every request had failed since December 10 (#255).
+- The world zone no longer includes Novita, whose published headquarters are now in China, nor Cohere, now in Canada:
+  it keeps only providers headquartered in the United States, as it was defined. The models that still allowed one of
+  them are declared again with their current providers, prices and limits (#256).
 
 ## [1.6.1] - 2026-11-22
 
