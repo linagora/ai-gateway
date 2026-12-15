@@ -22,6 +22,13 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
   guard's refusals (forbidden parameters, audio whose duration cannot be read) reach the caller as the refusal text.
   The gateway itself does not change.
 
+### Fixed
+
+- `deepseek-v4-flash` runs outside the EU, by providers that do not collect the data and at most at its previous price
+  ($0.13 / $0.495 per million tokens), without CoreWeave, whose shorter context would have been declared for the model,
+  nor Wafer, whose cached input price would have raised the model's declared one. Its only European provider stopped
+  serving it, and every request had failed since December 10 (#255).
+
 ## [1.6.1] - 2026-11-22
 
 ### Fixed
