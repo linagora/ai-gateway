@@ -23,6 +23,9 @@
 # OpenRouter (provider.max_price) : les points d'accès plus chers sont exclus du routage.
 # exclus (facultatif) : fournisseurs de la zone écartés pour ce modèle, ni routés ni comptés dans son prix.
 #
+# Alias d'OpenRouter (« ~… ») : déclarés avec les points d'accès, les prix et les limites de leur cible du moment
+# (alias_target), qu'OpenRouter résout à chaque requête ; un changement de cible est un écart du plan de synchronisation.
+#
 # Modèles d'images : appelés par la conversation (modalities), facturés au jeton d'image.
 # jetons_par_image : jetons d'une image par défaut, pour le prix indicatif affiché au catalogue.
 # majoration (facultative) : coefficient des prix déclarés, quand le fournisseur facture un minimum par image.
@@ -82,6 +85,10 @@ modeles:
   # Featherless (262 144 et 32 768 jetons, contre 1 040 000 et 393 216 au moins pour les autres) les auraient réduits
   # (décision de l'utilisateur du 2026-12-15) ---
   - {nom: deepseek-v4.1-flash-1214, openrouter: deepseek/deepseek-v4.1-flash-1214, zone: monde, prix_max_usd: [0.21, 0.84], exclus: [featherless]}
+
+  # --- DeepSeek Flash Latest : alias d'OpenRouter vers la dernière version de DeepSeek Flash (V4.1 Flash 1214 au
+  # 2026-12-15), pour en suivre les mises à jour ; même plafond et même exclusion que cette version (demande du 2026-12-15) ---
+  - {nom: deepseek-flash-latest, openrouter: "~deepseek/deepseek-flash-latest", zone: monde, prix_max_usd: [0.21, 0.84], exclus: [featherless]}
 
   # --- GLM-5.3 Flash : Inceptron, son seul point d'accès en UE depuis le retrait de NextBit, ne le sert plus correctement
   # (refus 429 et réponses en 30 à 60 s le 2026-10-07) ; zone monde, plafonné au prix déclaré jusque-là (décision de
