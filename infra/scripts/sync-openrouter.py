@@ -19,6 +19,10 @@ prix de cache publiés, à défaut
 le prix d'entrée ; sans prix de cache déclaré, LiteLLM les compterait à 0 €. Déclaration « openai/<id> » sur l'API d'OpenRouter, et non par la route
 « openrouter/ » de LiteLLM : celle-ci enregistre le coût renvoyé par OpenRouter, en dollars, à la
 place de nos tarifs en euros (vérifié sur la 1.102.1).
+Alias d'OpenRouter (« ~deepseek/deepseek-flash-latest ») : sans point d'accès à eux, ils renvoient chaque requête vers le
+dernier modèle d'une famille (alias_target de la liste des modèles). Points d'accès, prix et faits sont ceux de cette
+cible ; la déclaration garde l'alias, qu'OpenRouter résout à chaque appel, et note la cible (openrouter_cible) : quand
+OpenRouter en change, le plan signale l'écart.
 Modèles d'images (sortie « image ») : appelés par la conversation (modalities), où LiteLLM compte les jetons
 d'image au prix de sortie déclaré ; son API d'images, qui enregistre 0 €, est refusée par la garde. Prix de
 sortie = prix du jeton d'image × majoration (facultative, pour un minimum facturé par image) ; prix indicatif
@@ -105,7 +109,11 @@ def contenus(modalites):
 def declaration(entree, cfg, modeles_openrouter):
     """Déclaration LiteLLM d'un modèle de la liste blanche ; `modeles_openrouter` : liste publique d'OpenRouter, par identifiant."""
     zone = [z for z in cfg["zones"][entree["zone"]] if z not in entree.get("exclus", [])]
-    donnees = http("GET", f"{OPENROUTER}/models/{entree['openrouter']}/endpoints", auth=False)["data"]
+    # Alias (« ~… ») : points d'accès et faits de sa cible, qu'OpenRouter publie dans la liste des modèles. Sans cible
+    # publiée, l'alias n'a aucun point d'accès : écart signalé.
+    cible = ((modeles_openrouter.get(entree["openrouter"]) or {}).get("alias_target") or {}).get("slug")
+    source = cible or entree["openrouter"]
+    donnees = http("GET", f"{OPENROUTER}/models/{source}/endpoints", auth=False)["data"]
     # Paliers de service d'OpenRouter (service_tier « flex » ou « priority ») : points d'accès à part, que provider.only
     # n'atteint pas (vérifié le 2026-11-21 : deepseek-v4-pro, réduit à deepinfra/fp8/flex, refusé « permits only:
     # deepinfra »). Ni retenus, ni comptés dans le prix.
@@ -171,7 +179,7 @@ def declaration(entree, cfg, modeles_openrouter):
     capacites = [c for c, oui in [("images", "image" in entrees), ("generation_images", image),
                                   ("audio_video", bool(entrees & {"audio", "video"})), ("raisonnement", raisonne)] if oui]
     # Configuration d'OpenCode (portail) : sortie maximale, efforts de raisonnement et contenus acceptés.
-    publie = modeles_openrouter.get(entree["openrouter"]) or {}
+    publie = modeles_openrouter.get(source) or {}
     maximums = [e["max_completion_tokens"] for e in retenus if e.get("max_completion_tokens")]
     if limite_modele := (publie.get("top_provider") or {}).get("max_completion_tokens"):
         maximums.append(limite_modele)
@@ -195,7 +203,7 @@ def declaration(entree, cfg, modeles_openrouter):
         supplements_info = {"type_api": "image", "prix_image_eur": float(f"{usd_out * k * majoration * entree['jetons_par_image']:.2g}")}
     else:
         supplements_info = {}
-    auteur = entree["openrouter"].split("/")[0]
+    auteur = source.split("/")[0]
     return {
         "model_name": entree["nom"],
         "litellm_params": {
@@ -216,6 +224,7 @@ def declaration(entree, cfg, modeles_openrouter):
             "capacites": capacites,
             "hebergeurs": sorted({e["provider_name"] for e in retenus}),
             "openrouter_model": entree["openrouter"],
+            **({"openrouter_cible": cible} if cible else {}),
             "data_level": entree.get("niveau", "N1"),
             "hosting": "UE" if entree["zone"] == "UE" else "HORS_UE",
             "zone": entree["zone"],
@@ -273,6 +282,8 @@ for nom, v in voulus.items():
     resume = f"{v['model_info']['zone']} via {', '.join(v['litellm_params']['provider']['only'])} ; {eur[0]:.4f} € / {eur[1]:.4f} € par Mtoken, cache lu {eur[2]:.4f} €"
     if recherche := v["litellm_params"].get("search_context_cost_per_query"):
         resume += f", recherche {recherche['search_context_size_low']:.4f} € par requête"
+    if cible := v["model_info"].get("openrouter_cible"):
+        resume += f", alias de {cible}"
     existants = deja.get(nom, [])
     if len(existants) > 1:
         print(f"✘ {nom} : déclaré {len(existants)} fois, à corriger à la main")
