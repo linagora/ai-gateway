@@ -10,7 +10,8 @@
 # (allow_fallbacks: true ; le repli ne sort pas de provider.only, vérifié le 2026-10-31).
 #   UE    : points d'accès en Union européenne. Pour Mistral et Google, seul le point d'accès « /eu »
 #           (Mistral publie aussi /zdr et /us, Google Vertex /global et /us).
-#   monde : fournisseurs dont OpenRouter publie un siège aux États-Unis (liste du 2026-09-25), sans
+#   monde : fournisseurs dont OpenRouter publie un siège aux États-Unis (liste du 2026-09-25, revue le
+#           2026-12-15 : Cohere, désormais publié au Canada, et Novita, en Chine, retirés), sans
 #           conservation des données (data_collection: deny) ; fournisseurs chinois exclus. Données
 #           publiques uniquement. S'y ajoute Black Forest Labs (Allemagne), dont OpenRouter ne publie
 #           ni le siège ni la zone : décision de l'utilisateur du 2026-09-25, pour les modèles FLUX.2.
@@ -40,10 +41,10 @@ frais_openrouter: 0.055      # frais d'achat de crédits par carte (modèles fac
 zones:
   UE: [mistral/eu, google-vertex/eu, inceptron, nextbit]
   monde: [amazon-bedrock, amazon-nova, anthropic, arcee-ai, atlas-cloud, avian, azure, baseten,
-          cerebras, chutes, clarifai, claude-on-aws, cloudflare, cohere, coreweave, crusoe, databricks,
+          cerebras, chutes, clarifai, claude-on-aws, cloudflare, coreweave, crusoe, databricks,
           decart, deepinfra, featherless, fireworks, friendli, gmicloud, google-ai-studio,
           google-vertex, groq, heygen, inference-net, io-net, ionstream, krea, mara, meta, modal,
-          modelrun, modular, morph, novita, nvidia, open-inference, openai, parasail, perceptron,
+          modelrun, modular, morph, nvidia, open-inference, openai, parasail, perceptron,
           perplexity, phala, runway, sail-research, sambanova, switchpoint, tenstorrent, together,
           venice, wafer, xai, black-forest-labs]
 
@@ -108,7 +109,8 @@ modeles:
 
   # --- MiMo (Xiaomi) : aucun point d'accès en UE, zone monde ; le point d'accès de Xiaomi (fournisseur chinois) est
   # exclu (décision de l'utilisateur du 2026-10-01). Servi par DeepInfra et GMICloud, puis aussi par Novita, apparu
-  # chez OpenRouter le 2026-10-02 et accepté par l'utilisateur le 2026-10-03 ---
+  # chez OpenRouter le 2026-10-02 et accepté par l'utilisateur le 2026-10-03, retiré de la zone le 2026-12-15 (siège
+  # désormais publié en Chine) ---
   - {nom: mimo-v2.6-pro, openrouter: xiaomi/mimo-v2.6-pro, zone: monde}
 
   # --- Qwen3.8 27B (Alibaba), version N1 publique servie par OpenRouter, en plus de la version N3 sur OVHcloud
