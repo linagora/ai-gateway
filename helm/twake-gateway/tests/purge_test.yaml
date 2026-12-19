@@ -1,0 +1,237 @@
+suite: purge des tables journalières par utilisateur final
+templates:
+  - cronjob-purge.yaml
+  - configmap-purge.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: s'exécute chaque nuit, après le nettoyage propre au journal, jamais deux à la fois
+    template: cronjob-purge.yaml
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: spec.schedule
+          value: "30 3 * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+
+  - it: étiquette ses pods à part de ceux de la passerelle, pour qu'aucun Service ni budget de perturbation de la passerelle ne les compte
+    template: cronjob-purge.yaml
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: purge
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/instance"]
+          value: RELEASE-NAME
+
+  - it: lance psql depuis l'image de PostgreSQL, par tag et condensat
+    template: cronjob-purge.yaml
+    asserts:
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          pattern: "^postgres:[0-9.]+@sha256:[0-9a-f]{64}$"
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value:
+            - psql
+
+  - it: refuse le tag latest de l'image de la purge, qui ne dit rien de la version qui tourne
+    template: cronjob-purge.yaml
+    set:
+      retention.purge.image.tag: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: tag
+
+  - it: passe retention.days au script, qui garde ce nombre de dates
+    template: cronjob-purge.yaml
+    set:
+      retention.days: 7
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].args
+          value:
+            - -v
+            - ON_ERROR_STOP=1
+            - -v
+            - days=$(RETENTION_DAYS)
+            - -f
+            - /sql/purge.sql
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: RETENTION_DAYS
+            value: "7"
+
+  - it: se connecte avec le rôle de la passerelle, depuis le même Secret
+    template: cronjob-purge.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGHOST
+            value: postgres
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGPORT
+            value: "5432"
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGDATABASE
+            value: litellm
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGUSER
+            valueFrom:
+              secretKeyRef:
+                name: gateway-db
+                key: username
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGPASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: gateway-db
+                key: password
+
+  - it: demande le mode SSL que demande la passerelle
+    template: cronjob-purge.yaml
+    set:
+      database.sslMode: require
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: require
+
+  - it: s'exécute sous un utilisateur sans privilège, sans jeton de l'API Kubernetes
+    template: cronjob-purge.yaml
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: monte le script depuis sa ConfigMap
+    template: cronjob-purge.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: sql
+            configMap:
+              name: RELEASE-NAME-twake-gateway-purge
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: sql
+            mountPath: /sql
+            readOnly: true
+
+  - it: supprime les jours au-delà de la rétention dans la table qui nomme chaque utilisateur final
+    template: configmap-purge.yaml
+    asserts:
+      - matchRegex:
+          path: data["purge.sql"]
+          pattern: "DELETE FROM \"LiteLLM_DailyEndUserSpend\"\\s+WHERE \"date\" < to_char\\(\\(now\\(\\) AT TIME ZONE 'UTC'\\)::date - \\(:days - 1\\), 'YYYY-MM-DD'\\);"
+
+  - it: supprime les utilisateurs finaux restés sans activité et sans réglage propre
+    template: configmap-purge.yaml
+    asserts:
+      - matchRegex:
+          path: data["purge.sql"]
+          pattern: "DELETE FROM \"LiteLLM_EndUserTable\" e"
+      - matchRegex:
+          path: data["purge.sql"]
+          pattern: "NOT EXISTS \\(SELECT 1 FROM \"LiteLLM_DailyEndUserSpend\" d WHERE d.end_user_id = e.user_id\\)"
+      - matchRegex:
+          path: data["purge.sql"]
+          pattern: "NOT EXISTS \\(SELECT 1 FROM \"LiteLLM_SpendLogs\" s WHERE s.end_user = e.user_id\\)"
+
+  - it: ne touche pas aux utilisateurs finaux quand on le lui demande
+    template: configmap-purge.yaml
+    set:
+      retention.purge.idleEndUsers: false
+    asserts:
+      - notMatchRegex:
+          path: data["purge.sql"]
+          pattern: "LiteLLM_EndUserTable"
+      - matchRegex:
+          path: data["purge.sql"]
+          pattern: "LiteLLM_DailyEndUserSpend"
+
+  - it: supprime dans une seule transaction, qui ne peut pas tenir un verrou longtemps
+    template: configmap-purge.yaml
+    asserts:
+      - matchRegex:
+          path: data["purge.sql"]
+          pattern: "(?s)BEGIN;\\s+SET LOCAL lock_timeout = '30s';\\s+SET LOCAL statement_timeout = '10min';.*COMMIT;"
+
+  - it: ne génère rien quand la purge est désactivée
+    set:
+      retention.purge.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: cronjob-purge.yaml
+      - hasDocuments:
+          count: 0
+        template: configmap-purge.yaml
+
+  # Kubernetes refuse un CronJob dont le nom dépasse 52 caractères (les Jobs qu'il crée en ajoutent 11). Le chart
+  # construit, à partir de celui de la release (63 caractères au plus), un nom auquel il ajoute un suffixe : il coupe
+  # ce nom pour que l'ensemble tienne.
+  - it: nomme le CronJob d'après la release quand son nom est court
+    set:
+      fullnameOverride: gw
+    template: cronjob-purge.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: gw-purge
+
+  # 45 a, un tiret, 17 b : 63 caractères, le nom le plus long que reçoit une release.
+  - it: coupe le nom du CronJob à 52 caractères, suffixe compris, et ne laisse pas de tiret avant le suffixe
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbb
+    template: cronjob-purge.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: "^a{45}-purge$"
+
+  - it: monte la ConfigMap du SQL par le nom que porte cette ConfigMap, quelle que soit la longueur du nom de la release
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: metadata.name
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbb-purge
+        template: configmap-purge.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].configMap.name
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbb-purge
+        template: cronjob-purge.yaml

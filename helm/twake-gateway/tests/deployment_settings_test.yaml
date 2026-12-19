@@ -1,0 +1,155 @@
+suite: réglages des pods de la passerelle
+templates:
+  - deployment.yaml
+  - configmap.yaml
+  - serviceaccount.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: définit l'api_base et la clé d'un amont à partir d'un Secret, pour qu'aucun des deux ne soit dans git
+    template: deployment.yaml
+    set:
+      secretEnv:
+        - name: UPSTREAM_API_BASE
+          secretName: upstream-account
+          secretKey: api-base
+        - name: UPSTREAM_API_KEY
+          secretName: upstream-account
+          secretKey: api-key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: UPSTREAM_API_BASE
+            valueFrom:
+              secretKeyRef:
+                name: upstream-account
+                key: api-base
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: UPSTREAM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: upstream-account
+                key: api-key
+
+  - it: définit des valeurs en clair du déploiement, comme un interrupteur de LiteLLM
+    template: deployment.yaml
+    set:
+      env:
+        LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LITELLM_LOCAL_MODEL_COST_MAP
+            value: "True"
+
+  - it: définit le mode SSL de la base quand il est fourni
+    template: deployment.yaml
+    set:
+      database.sslMode: require
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_SSLMODE
+            value: require
+
+  # Le moteur de Prisma, par lequel LiteLLM lit la base, connaît disable, prefer et require
+  # (litellm/proxy/db/db_url_settings.py) ; les deux modes qui vérifient le certificat ont besoin, dans le pod, de la
+  # CA du serveur, que le chart ne monte pas.
+  - it: refuse un mode SSL que Prisma ne connaît pas
+    template: deployment.yaml
+    set:
+      database.sslMode: allow
+    asserts:
+      - failedTemplate:
+          errorPattern: sslMode
+
+  - it: refuse les modes SSL qui vérifient le certificat, lesquels exigent un fichier de CA que le chart ne monte pas
+    template: deployment.yaml
+    set:
+      database.sslMode: verify-full
+    asserts:
+      - failedTemplate:
+          errorPattern: sslMode
+
+  - it: refuse le tag latest de l'image de la passerelle, qui ne dit rien de la version qui tourne
+    template: deployment.yaml
+    set:
+      image.tag: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: tag
+
+  - it: joint la base sur le port qu'on lui donne
+    template: deployment.yaml
+    set:
+      database.port: 6432
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_HOST
+            value: postgres:6432
+
+  - it: ne donne au conteneur aucun privilège ni aucune capacité
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: tient l'API Kubernetes à l'écart du pod, qui n'en a pas besoin
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: s'exécute sous un ServiceAccount qui lui est propre
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: RELEASE-NAME-twake-gateway
+
+  - it: crée ce ServiceAccount, sans jeton
+    template: serviceaccount.yaml
+    asserts:
+      - isKind:
+          of: ServiceAccount
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-twake-gateway
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: utilise à la place un ServiceAccount existant quand on le lui demande
+    set:
+      serviceAccount.create: false
+      serviceAccount.name: shared-account
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: serviceaccount.yaml
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: shared-account
+        template: deployment.yaml
+
+  - it: dimensionne le conteneur comme le déploiement compose, 3 Go de mémoire
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 3Gi

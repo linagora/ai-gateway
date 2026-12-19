@@ -1,0 +1,189 @@
+suite: ce que la passerelle envoie à l'amont de chaque modèle
+templates:
+  - configmap.yaml
+values:
+  - values/required.yaml
+  - values/models.yaml
+tests:
+  - it: retire user de la requête de chaque modèle, du chat aux embeddings
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-chat$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-embedding$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n(?:    .*\\n)+  model_name: example-private$"
+
+  - it: ne laisse aucun modèle sans cette liste
+    asserts:
+      # Les clés d'un modèle sont triées : additional_drop_params passe avant api_base, api_key et model.
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    (?:api_base|api_key|model):"
+
+  - it: laisse un modèle garder sa propre liste, même vide, sans toucher aux autres
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: keeps-default
+          litellm_params:
+            model: openai/a
+        - model_name: keeps-user
+          litellm_params:
+            model: openai/b
+            additional_drop_params: []
+        - model_name: drops-more
+          litellm_params:
+            model: openai/c
+            additional_drop_params: [user, safety_identifier]
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/a\\n  model_name: keeps-default$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params: \\[\\]\\n    model: openai/b\\n  model_name: keeps-user$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    - safety_identifier\\n    model: openai/c\\n  model_name: drops-more$"
+
+  - it: applique à chaque modèle la liste que le déploiement donne
+    set:
+      litellm.additionalDropParams: [user, safety_identifier]
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    - safety_identifier\\n(?:    .*\\n)+  model_name: example-chat$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    - safety_identifier\\n(?:    .*\\n)+  model_name: example-embedding$"
+
+  - it: n'ajoute rien quand le déploiement vide la liste
+    set:
+      litellm.additionalDropParams: []
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "additional_drop_params"
+
+  - it: ne transmet à l'amont aucun en-tête du client
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  forward_client_headers_to_llm_api: false$"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "model_group_settings"
+
+  - it: ne laisse pas le déploiement activer cette transmission, ni pour tous les modèles ni pour certains
+    set:
+      litellm.generalSettings:
+        forward_client_headers_to_llm_api: true
+      litellm.litellmSettings:
+        model_group_settings:
+          forward_client_headers_to_llm_api: ["*"]
+        add_user_information_to_llm_headers: true
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^  forward_client_headers_to_llm_api: false$"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "forward_client_headers_to_llm_api: true"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "model_group_settings"
+
+  - it: retire user aussi d'un modèle qui ne donne que son nom
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: bare
+          litellm_params:
+            model: openai/bare-model
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/bare-model\\n  model_name: bare$"
+
+  # LiteLLM ne transmet pas user sur la route de transcription, et il ajoute additional_drop_params au formulaire de la
+  # requête, ce qu'un amont strict peut refuser : un modèle dont le mode est la transcription audio n'a pas la liste.
+  - it: n'ajoute pas la liste à un modèle de transcription, et l'ajoute aux autres
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: example-chat
+          litellm_params:
+            model: openai/gpt-4o
+        - model_name: example-transcription
+          litellm_params:
+            model: openai/whisper-1
+          model_info:
+            mode: audio_transcription
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/gpt-4o\\n  model_name: example-chat$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    model: openai/whisper-1\\n  model_info:\\n    mode: audio_transcription\\n  model_name: example-transcription$"
+
+  - it: laisse un modèle de transcription garder sa propre liste, même vide
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: transcription-lists-user
+          litellm_params:
+            model: openai/whisper-1
+            additional_drop_params: [user]
+          model_info:
+            mode: audio_transcription
+        - model_name: transcription-empty
+          litellm_params:
+            model: openai/whisper-1
+            additional_drop_params: []
+          model_info:
+            mode: audio_transcription
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/whisper-1\\n  model_info:\\n    mode: audio_transcription\\n  model_name: transcription-lists-user$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params: \\[\\]\\n    model: openai/whisper-1\\n  model_info:\\n    mode: audio_transcription\\n  model_name: transcription-empty$"
+
+  - it: n'exempte que le mode de la transcription audio, ni un autre mode, ni le nom whisper, ni l'absence de mode
+    values:
+      - values/required.yaml
+    set:
+      models:
+        - model_name: whisper-without-mode
+          litellm_params:
+            model: openai/whisper-1
+        - model_name: embedding-mode
+          litellm_params:
+            model: openai/upstream-embedding
+          model_info:
+            mode: embedding
+        - model_name: model-info-without-mode
+          litellm_params:
+            model: openai/upstream-model
+          model_info:
+            id: upstream-model-1
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/whisper-1\\n  model_name: whisper-without-mode$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/upstream-embedding\\n  model_info:\\n    mode: embedding\\n  model_name: embedding-mode$"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "(?m)^- litellm_params:\\n    additional_drop_params:\\n    - user\\n    model: openai/upstream-model\\n  model_info:\\n    id: upstream-model-1\\n  model_name: model-info-without-mode$"

@@ -1,0 +1,6 @@
+# Les valeurs qu'un déploiement doit fournir ; chaque suite part de celles-ci.
+auth:
+  existingSecret: gateway-auth
+database:
+  host: postgres
+  existingSecret: gateway-db

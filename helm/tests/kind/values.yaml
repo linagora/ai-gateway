@@ -1,0 +1,66 @@
+# Valeurs du chart pour la recette kind : les valeurs par défaut du chart (les images sont donc celles qu'il épingle),
+# réduites pour un cluster d'un seul nœud, sur un portable ou un runner.
+numWorkers: 1
+startupSeconds: 1500
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 3Gi
+
+auth:
+  existingSecret: gateway-auth
+database:
+  host: postgres
+  existingSecret: gateway-db
+
+env:
+  # LiteLLM récupérerait sa liste de prix sur Internet à chaque démarrage.
+  LITELLM_LOCAL_MODEL_COST_MAP: "True"
+  # LiteLLM n'écrit qu'à ce niveau la ligne qui annonce le nettoyage planifié de son journal, que la recette lit : le
+  # niveau INFO du journal du proxy ne vient que de ce réglage (litellm/proxy/proxy_server.py, lignes 8401 à 8418).
+  LITELLM_LOG: "INFO"
+
+secretEnv:
+  - name: UPSTREAM_API_BASE
+    secretName: upstream-account
+    secretKey: api-base
+  - name: UPSTREAM_API_KEY
+    secretName: upstream-account
+    secretKey: api-key
+
+# Les trois modèles atteignent le modèle factice. Le deuxième va vers l'amont sous le nom d'un modèle du catalogue
+# d'OpenAI, volontairement : sans le retrait que le chart ajoute, LiteLLM lui transmettrait le `user` d'une requête, et
+# pas au premier. Le troisième fixe lui-même une liste vide, ce qui lui rend ce comportement : il montre que le `user`
+# n'arrive pas à l'amont à cause du retrait par défaut, et non pour une autre raison (voir la section « Ce que l'amont
+# reçoit de l'utilisateur final » de helm/twake-gateway/README.md).
+models:
+  - model_name: stub-chat
+    litellm_params:
+      model: openai/stub-model
+      api_base: os.environ/UPSTREAM_API_BASE
+      api_key: os.environ/UPSTREAM_API_KEY
+  - model_name: gpt-4o
+    litellm_params:
+      model: openai/gpt-4o
+      api_base: os.environ/UPSTREAM_API_BASE
+      api_key: os.environ/UPSTREAM_API_KEY
+  - model_name: gpt-4o-keeps-user
+    litellm_params:
+      model: openai/gpt-4o
+      api_base: os.environ/UPSTREAM_API_BASE
+      api_key: os.environ/UPSTREAM_API_KEY
+      additional_drop_params: []
+
+keys:
+  waitSeconds: 1500
+  apps:
+    - name: assistant
+      service: twake-assistant
+      existingSecret: app-assistant
+    - name: mail
+      service: twake-mail
+      existingSecret: app-mail
+      models:
+        - stub-chat

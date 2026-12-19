@@ -1,0 +1,105 @@
+suite: déploiement de la passerelle
+# Le Deployment calcule le condensat de la ConfigMap : les deux sont générés.
+templates:
+  - deployment.yaml
+  - configmap.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: démarre deux réplicas, un de plus que ce qu'une panne en emporte
+    template: deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: refuse un seul réplica, qui interromprait les appels quand il est remplacé
+    template: deployment.yaml
+    set:
+      replicaCount: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: replicaCount
+
+  - it: démarre LiteLLM avec la configuration que lui donne le déploiement compose
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --config
+            - /app/passerelle/config.yaml
+            - --port
+            - "4000"
+            - --num_workers
+            - "2"
+
+  # La version n'est pas écrite ici : check.sh compare l'image à infra/.env.example, de sorte qu'une montée de version
+  # de LiteLLM modifie values.yaml et .env.example, et aucun test.
+  - it: lance l'image de LiteLLM par tag et condensat
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^ghcr\\.io/berriai/litellm:v[0-9.]+@sha256:[0-9a-f]{64}$"
+
+  - it: lance l'image par le tag seul quand aucun condensat n'est donné
+    template: deployment.yaml
+    set:
+      image.digest: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/berriai/litellm:v1.102.1
+
+  - it: lit la clé maître et la clé de sel dans le Secret du déploiement
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LITELLM_MASTER_KEY
+            valueFrom:
+              secretKeyRef:
+                name: gateway-auth
+                key: master-key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LITELLM_SALT_KEY
+            valueFrom:
+              secretKeyRef:
+                name: gateway-auth
+                key: salt-key
+
+  - it: lit le rôle de la base dans son Secret et l'adresse dans les valeurs
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_HOST
+            value: postgres:5432
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_NAME
+            value: litellm
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: gateway-db
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: gateway-db
+                key: password

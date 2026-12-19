@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "twake-gateway.fullname" . }}-config
+  labels:
+    {{- include "twake-gateway.labels" . | nindent 4 }}
+data:
+  # LiteLLM charge les modules (litellm_settings.callbacks, custom_provider_map) depuis le dossier de config.yaml.
+  config.yaml: |
+    {{- include "twake-gateway.config" . | nindent 4 }}
+  {{- range $path, $_ := .Files.Glob "files/modules/*.py" }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}

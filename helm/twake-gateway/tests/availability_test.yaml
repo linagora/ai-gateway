@@ -1,0 +1,137 @@
+suite: la passerelle reste joignable pendant qu'un réplica s'en va
+templates:
+  - deployment.yaml
+  - configmap.yaml
+  - service.yaml
+  - poddisruptionbudget.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: envoie les appels aux seuls réplicas prêts, par un seul Service
+    template: service.yaml
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0]
+          value:
+            name: http
+            port: 4000
+            targetPort: http
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: twake-gateway
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: gateway
+
+  - it: laisse un réplica en marche pendant les drainages de nœuds et les mises à niveau du cluster
+    template: poddisruptionbudget.yaml
+    asserts:
+      - isKind:
+          of: PodDisruptionBudget
+      - equal:
+          path: spec.minAvailable
+          value: 1
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: twake-gateway
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: gateway
+
+  - it: ne génère aucun budget de perturbation quand il est désactivé
+    template: poddisruptionbudget.yaml
+    set:
+      podDisruptionBudget.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: remplace les réplicas un par un, le nouveau prêt avant qu'un ancien ne s'en aille
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 1
+              maxUnavailable: 0
+
+  - it: retire un réplica du Service d'après la sonde de disponibilité de LiteLLM, qui échoue avec sa base
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /health/readiness
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /health/liveliness
+            port: http
+
+  - it: laisse à un réplica qui démarre le temps de démarrer avant que la sonde de vivacité ne compte
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health/liveliness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+
+  - it: dimensionne le temps accordé au démarrage d'après startupSeconds
+    template: deployment.yaml
+    set:
+      startupSeconds: 600
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 120
+
+  - it: répartit les réplicas sur les nœuds quand c'est possible, en ne comptant que les pods de cette release
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: twake-gateway
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/component: gateway
+
+  - it: laisse à un réplica le temps de finir ses appels quand il est arrêté
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+
+  - it: sert encore quelques secondes après la demande d'arrêt, le temps que le Service cesse de lui envoyer des appels
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
+          value:
+            - sleep
+            - "5"
+
+  - it: n'exécute aucun hook preStop quand l'attente vaut 0
+    template: deployment.yaml
+    set:
+      preStopSleepSeconds: 0
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle

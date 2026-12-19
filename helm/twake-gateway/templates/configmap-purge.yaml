@@ -1,0 +1,39 @@
+{{- if .Values.retention.purge.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "twake-gateway.fullname" . }}-purge
+  labels:
+    {{- include "twake-gateway.componentLabels" (dict "context" . "component" "purge") | nindent 4 }}
+data:
+  purge.sql: |
+    -- Exécuté par psql avec `-v days=<retention.days>`.
+    --
+    -- LiteLLM purge lui-même son journal (LiteLLM_SpendLogs), mais n'a aucun réglage pour les tables journalières.
+    -- Celle qui nomme chaque utilisateur final, LiteLLM_DailyEndUserSpend, a une ligne par utilisateur final, clé,
+    -- modèle et jour, et son `date` est le jour UTC de l'appel (un texte, YYYY-MM-DD). Les `days` derniers jours UTC
+    -- sont conservés, aujourd'hui compris.
+    BEGIN;
+    SET LOCAL lock_timeout = '30s';
+    SET LOCAL statement_timeout = '10min';
+
+    DELETE FROM "LiteLLM_DailyEndUserSpend"
+     WHERE "date" < to_char((now() AT TIME ZONE 'UTC')::date - (:days - 1), 'YYYY-MM-DD');
+    {{- if .Values.retention.purge.idleEndUsers }}
+
+    -- LiteLLM ajoute une ligne à LiteLLM_EndUserTable pour chaque utilisateur final qu'il voit, et ne la supprime
+    -- jamais. Supprime ceux qui n'ont plus de ligne dans les tables ci-dessus et aucun réglage donné par un
+    -- administrateur (alias, budget, permissions, région, modèle par défaut, blocage).
+    DELETE FROM "LiteLLM_EndUserTable" e
+     WHERE e.alias IS NULL
+       AND e.budget_id IS NULL
+       AND e.object_permission_id IS NULL
+       AND e.allowed_model_region IS NULL
+       AND e.default_model IS NULL
+       AND NOT e.blocked
+       AND NOT EXISTS (SELECT 1 FROM "LiteLLM_DailyEndUserSpend" d WHERE d.end_user_id = e.user_id)
+       AND NOT EXISTS (SELECT 1 FROM "LiteLLM_SpendLogs" s WHERE s.end_user = e.user_id);
+    {{- end }}
+
+    COMMIT;
+{{- end }}

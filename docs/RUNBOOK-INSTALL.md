@@ -249,6 +249,7 @@ Les fichiers de données d'une version majeure ne servent pas à la suivante : l
    Le script arrête `portal`, `litellm` et `superset`, compte les lignes de chaque table, exporte tout (`backups/postgres-dumpall-<date>.sql`, droits 600), recrée le conteneur `postgres` sur le nouveau volume, réimporte l'export dans un conteneur temporaire sans réseau ni scripts d'initialisation, démarre le nouveau serveur et compare les lignes table par table. Les services restent arrêtés.
 4. Contrôles, puis `docker compose --profile portal up -d` : portail, test de fumée de LiteLLM (phase 5), `scripts/installer-lien-portail.sh` (contrôles du lien entre bases), tableaux de bord Superset.
 5. Retour arrière, tant que l'ancien volume existe : remettre l'ancienne image dans le `.env` et l'ancien montage (`pg_data:/var/lib/postgresql/data`) dans `docker-compose.yml`, puis `docker compose up -d postgres` ; les écritures faites depuis la migration sont perdues. L'ancien volume (`linagora-ia_pg_data`) ne se supprime qu'après validation, sur décision explicite.
+6. Reporter la nouvelle image dans `helm/twake-gateway/values.yaml` (`retention.purge.image`), dont le CronJob lance `psql` : `helm/tests/check.sh` échoue si elle diffère de `POSTGRES_IMAGE`.
 
 ## Mise à jour de LiteLLM
 1. Lire les notes de version (changements de schéma, ruptures d'API).
@@ -256,6 +257,7 @@ Les fichiers de données d'une version majeure ne servent pas à la suivante : l
 3. Mettre à jour `LITELLM_IMAGE`, `docker compose up -d litellm`, contrôler les logs de migration Prisma.
 4. Rejouer `reporting_views.sql` et vérifier les colonnes utilisées ; puis `scripts/installer-lien-portail.sh`, qui recrée les vues des abonnements.
 5. Contrôles de la phase 5.
+6. Reporter l'étiquette et l'empreinte dans `helm/twake-gateway/values.yaml` (`image`) : le chart Helm déploie la même image, et `helm/tests/check.sh` échoue si elle diffère de `LITELLM_IMAGE`.
 
 ## Modèles de Scaleway
 Modèles de Scaleway Generative APIs, en serverless (spécification #204). Ils sont appelés dans le projet dédié à la passerelle, avec la clé d'une application IAM limitée aux Generative APIs de ce projet. `declare-modeles-directs.py` les déclare (phase 5), au niveau Expérimental pendant l'essai. L'identifiant du projet et la clé ne sont que dans le `.env` du serveur.

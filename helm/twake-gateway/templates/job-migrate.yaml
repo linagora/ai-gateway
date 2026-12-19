@@ -1,0 +1,70 @@
+{{- if .Values.migration.enabled }}
+{{- /*
+  Crée et migre les tables de la base avant le démarrage des réplicas, pour que deux réplicas ne le fassent jamais en
+  même temps. Un hook pre-install s'exécute avant les autres objets de la release : le ServiceAccount de la release
+  n'existe pas encore, donc le Job n'en utilise aucun, et il n'a besoin d'aucune API Kubernetes. Le Job de la dernière
+  exécution reste en place, pour ses journaux, et disparaît avec le suivant ou au bout d'un jour.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "twake-gateway.jobName" (dict "context" . "suffix" "migrate" "limit" 63) }}
+  labels:
+    {{- include "twake-gateway.componentLabels" (dict "context" . "component" "migrate") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "-10"
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "twake-gateway.componentLabels" (dict "context" . "component" "migrate") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          # L'image de la passerelle elle-même, et le script que LiteLLM fournit pour cela, lancé de la même façon par
+          # le Job de migrations du chart de LiteLLM lui-même (helm/litellm-helm/templates/migrations-job.yaml,
+          # ligne 50) : il applique les migrations de la version, comme le ferait un réplica au démarrage, puis se
+          # termine. `command` remplace le point d'entrée de l'image, qui démarrerait le serveur.
+          image: {{ include "twake-gateway.imageRef" .Values.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          workingDir: /app
+          command:
+            - python
+            - litellm/proxy/prisma_migration.py
+          env:
+            {{- include "twake-gateway.databaseEnv" . | nindent 12 }}
+          {{- with .Values.migration.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

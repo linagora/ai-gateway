@@ -1,0 +1,104 @@
+{{- if .Values.retention.purge.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "twake-gateway.jobName" (dict "context" . "suffix" "purge" "limit" 52) }}
+  labels:
+    {{- include "twake-gateway.componentLabels" (dict "context" . "component" "purge") | nindent 4 }}
+spec:
+  schedule: {{ .Values.retention.purge.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Deux nouveaux essais pour un pod qui échoue ; avec la planification quotidienne par défaut, l'exécution
+      # suivante a lieu un jour plus tard.
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            {{- include "twake-gateway.componentLabels" (dict "context" . "component" "purge") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "twake-gateway.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # runAsNonRoot a besoin d'un nombre : psql lit l'environnement et la ConfigMap, quel que soit l'utilisateur
+          # qui le lance.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+          containers:
+            - name: purge
+              image: {{ include "twake-gateway.imageRef" .Values.retention.purge.image | quote }}
+              imagePullPolicy: {{ .Values.retention.purge.image.pullPolicy }}
+              command:
+                - psql
+              args:
+                - -v
+                - ON_ERROR_STOP=1
+                - -v
+                - days=$(RETENTION_DAYS)
+                - -f
+                - /sql/purge.sql
+              env:
+                - name: RETENTION_DAYS
+                  value: {{ int .Values.retention.days | quote }}
+                - name: PGHOST
+                  value: {{ .Values.database.host | quote }}
+                - name: PGPORT
+                  value: {{ int .Values.database.port | quote }}
+                - name: PGDATABASE
+                  value: {{ .Values.database.name | quote }}
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.database.existingSecret }}
+                      key: {{ .Values.database.usernameKey }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.database.existingSecret }}
+                      key: {{ .Values.database.passwordKey }}
+                - name: PGCONNECT_TIMEOUT
+                  value: "10"
+                {{- with .Values.database.sslMode }}
+                - name: PGSSLMODE
+                  value: {{ . | quote }}
+                {{- end }}
+              {{- with .Values.retention.purge.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+                seccompProfile:
+                  type: RuntimeDefault
+              volumeMounts:
+                - name: sql
+                  mountPath: /sql
+                  readOnly: true
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumes:
+            - name: sql
+              configMap:
+                name: {{ include "twake-gateway.fullname" . }}-purge
+{{- end }}

@@ -1,0 +1,69 @@
+# Chaque partie du chart activée, pour les contrôler (lint) et les rendre ensemble.
+auth:
+  existingSecret: gateway-auth
+database:
+  host: postgres
+  port: 6432
+  sslMode: require
+  existingSecret: gateway-db
+
+models:
+  - model_name: example-chat
+    litellm_params:
+      model: openai/upstream-model
+      api_base: os.environ/UPSTREAM_API_BASE
+      api_key: os.environ/UPSTREAM_API_KEY
+
+secretEnv:
+  - name: UPSTREAM_API_BASE
+    secretName: upstream-account
+    secretKey: api-base
+  - name: UPSTREAM_API_KEY
+    secretName: upstream-account
+    secretKey: api-key
+
+migration:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+env:
+  LITELLM_LOCAL_MODEL_COST_MAP: "True"
+
+keys:
+  apps:
+    - name: assistant
+      service: twake-assistant
+      existingSecret: assistant-key
+    - name: mail
+      service: twake-mail
+      existingSecret: mail-key
+      secretKey: token
+      models:
+        - example-chat
+
+broker:
+  enabled: true
+  deployment: example
+  existingSecret: gateway-broker
+
+serviceAccount:
+  create: true
+  annotations:
+    example.com/annotation: "yes"
+
+podLabels:
+  example.com/label: "yes"
+podAnnotations:
+  example.com/annotation: "yes"
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: example.com/dedicated
+    operator: Exists
+    effect: NoSchedule
+imagePullSecrets:
+  - name: registry-credentials

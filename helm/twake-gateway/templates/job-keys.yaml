@@ -1,0 +1,89 @@
+{{- if and .Values.keys.enabled .Values.keys.apps }}
+{{- /*
+  Enregistre les clés des applications dans LiteLLM, par son API de gestion. Il s'exécute après l'application des
+  ressources de la release, et attend lui-même la passerelle, donc n'a pas besoin de --wait. Le Job de la dernière
+  exécution reste en place, pour ses journaux, et disparaît avec le suivant ou au bout d'un jour.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "twake-gateway.jobName" (dict "context" . "suffix" "keys" "limit" 63) }}
+  labels:
+    {{- include "twake-gateway.componentLabels" (dict "context" . "component" "keys") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+    "helm.sh/hook-weight": "0"
+spec:
+  # Deux nouveaux essais pour un pod qui échoue ; puis le Job échoue, et l'installation ou la mise à jour aussi.
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ add (int .Values.keys.waitSeconds) 300 }}
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "twake-gateway.componentLabels" (dict "context" . "component" "keys") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "twake-gateway.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: keys
+          # L'image de la passerelle elle-même : LiteLLM est un programme Python, elle a donc l'interpréteur dont le
+          # script a besoin, et c'est la version de l'API pour laquelle le script a été écrit.
+          image: {{ include "twake-gateway.imageRef" .Values.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - python
+            - /keys/provision-keys.py
+            - /keys/keys.json
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.masterKeyKey }}
+            {{- range $index, $app := .Values.keys.apps }}
+            - name: {{ printf "KEY_%d" $index }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $app.existingSecret }}
+                  key: {{ $app.secretKey | default "key" }}
+            {{- end }}
+          {{- with .Values.keys.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: keys
+          configMap:
+            name: {{ include "twake-gateway.fullname" . }}-keys
+{{- end }}

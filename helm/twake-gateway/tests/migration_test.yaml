@@ -1,0 +1,198 @@
+suite: la base est migrée par un Job, avant les réplicas
+# Le chart propre à LiteLLM fait de même : des réplicas qui migrent d'eux-mêmes se font concurrence sur la même base à
+# chaque déploiement continu (helm/litellm-helm/templates/_helpers.tpl, DISABLE_SCHEMA_UPDATE).
+templates:
+  - job-migrate.yaml
+  - deployment.yaml
+  - configmap.yaml
+values:
+  - values/required.yaml
+tests:
+  - it: s'exécute avant chaque installation et mise à jour, avant les objets de la release, le Job de la dernière exécution laissé pour les logs
+    template: job-migrate.yaml
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-delete-policy: before-hook-creation
+            helm.sh/hook-weight: "-10"
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 86400
+      - equal:
+          path: spec.backoffLimit
+          value: 3
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 1800
+
+  - it: borne le Job par les valeurs, puisque Helm l'attend
+    template: job-migrate.yaml
+    set:
+      migration:
+        backoffLimit: 1
+        activeDeadlineSeconds: 600
+    asserts:
+      - equal:
+          path: spec.backoffLimit
+          value: 1
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 600
+
+  - it: lance le point d'entrée de migration de LiteLLM, depuis l'image de la passerelle
+    template: job-migrate.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^ghcr\\.io/berriai/litellm:v[0-9.]+@sha256:[0-9a-f]{64}$"
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - python
+            - litellm/proxy/prisma_migration.py
+      - equal:
+          path: spec.template.spec.containers[0].workingDir
+          value: /app
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+
+  - it: joint la base comme les réplicas, et ne porte aucun autre secret
+    template: job-migrate.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: DATABASE_HOST
+              value: postgres:5432
+            - name: DATABASE_NAME
+              value: litellm
+            - name: DATABASE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-db
+                  key: username
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-db
+                  key: password
+
+  - it: donne aussi au Job le mode SSL de la base
+    template: job-migrate.yaml
+    set:
+      database.sslMode: require
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_SSLMODE
+            value: require
+
+  - it: n'utilise pas le ServiceAccount de la release, qui n'existe pas encore à la première installation
+    template: job-migrate.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.serviceAccountName
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: ne donne au conteneur aucun privilège ni aucune capacité
+    template: job-migrate.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: étiquette son pod d'un autre composant que les réplicas, pour que le Service et le budget de perturbation ne le comptent jamais
+    template: job-migrate.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: migrate
+
+  - it: tire l'image avec les secrets qu'utilisent les réplicas
+    template: job-migrate.yaml
+    set:
+      imagePullSecrets:
+        - name: registry-access
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: registry-access
+
+  - it: ne demande aucune ressource par défaut
+    template: job-migrate.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].resources
+
+  - it: donne au conteneur les ressources qu'on lui demande
+    template: job-migrate.yaml
+    set:
+      migration.resources:
+        limits:
+          memory: 1Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            limits:
+              memory: 1Gi
+
+  - it: demande aux réplicas de ne pas toucher au schéma
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DISABLE_SCHEMA_UPDATE
+            value: "true"
+
+  - it: ne génère aucun Job, et laisse les réplicas migrer d'eux-mêmes, quand il est désactivé
+    set:
+      migration.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: job-migrate.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DISABLE_SCHEMA_UPDATE
+            value: "true"
+        template: deployment.yaml
+
+  # Kubernetes refuse un Job dont le nom dépasse 63 caractères (ses pods sont étiquetés avec ce nom). Le chart
+  # construit, à partir de celui de la release (63 caractères au plus), un nom auquel il ajoute un suffixe : il coupe
+  # ce nom pour que l'ensemble tienne.
+  - it: nomme le Job de migration d'après la release quand son nom est court
+    set:
+      fullnameOverride: gw
+    template: job-migrate.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: gw-migrate
+
+  # 45 a, un tiret, 17 b : 63 caractères, le nom le plus long que reçoit une release.
+  - it: coupe le nom du Job de migration à 63 caractères, suffixe compris
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbb
+    template: job-migrate.yaml
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: "^a{45}-b{9}-migrate$"

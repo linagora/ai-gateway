@@ -300,9 +300,10 @@ the gateway's modules.
 |---|---|
 | [`infra/`](infra) | Files deployed on the server: Docker Compose, Caddy, LiteLLM configuration and hooks, PostgreSQL initialization and reporting views, Superset, operation scripts (bootstrap, secrets, backups and restore tests, model synchronization, smoke tests); `banc/` excepted, see the next row |
 | [`infra/banc/`](infra/banc) | The bench of the gateway's modules: tests that run the production LiteLLM against a fake model, a fake quota service and a RabbitMQ. Not deployed to the server |
+| [`helm/`](helm) | The Helm chart that deploys one gateway on Kubernetes, `twake-gateway`, and its tests. Each version tag publishes it to `oci://ghcr.io/linagora/charts` |
 | [`portal/`](portal) | The portal: Next.js application, Prisma schema and migrations, tests, development environment |
 | [`docs/`](docs) | Installation runbook, pointer to the integration guide, screenshots |
-| [`.github/`](.github) | Continuous integration workflow (GitHub Actions) |
+| [`.github/`](.github) | Continuous integration workflows (GitHub Actions) |
 
 ## Roadmap
 
