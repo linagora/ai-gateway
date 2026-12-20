@@ -7,6 +7,19 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Models: Mistral 5 Flash (`mistral-5-flash`) and Mistral 5 Nano (`mistral-5-nano`), Mistral's public preview of
+  17 December 2026, at the N2 Internal level through OpenRouter. They run in the EU zone on Mistral's EU endpoint
+  (`api.eu.mistral.ai`), which trains on neither prompts nor completions and retains neither (ZDR); the portal also
+  lists them for N1 Public data. Their provider routing denies data collection and requires a zero-retention endpoint.
+
+### Fixed
+
+- The OpenRouter sync reads the EU regional endpoints (`mistral/eu`, `google-vertex/eu`) from the EU domain, where
+  OpenRouter publishes them: they are no longer part of the global endpoint list, which made the sync report models of
+  the EU zone as having no endpoint there.
+
 ## [1.7.0] - 2026-12-15
 
 ### Added

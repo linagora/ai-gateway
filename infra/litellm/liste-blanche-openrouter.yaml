@@ -1,4 +1,5 @@
-# Liste blanche des modèles OpenRouter de la passerelle (niveau N1 : données publiques).
+# Liste blanche des modèles OpenRouter de la passerelle (niveau N1 : données publiques ; `niveau: N2` :
+# données internes à diffusion restreinte, servies sans collecte ni conservation).
 #
 # Seuls ces modèles sont déclarés dans LiteLLM, par scripts/sync-openrouter.py : tout autre modèle
 # OpenRouter est refusé par la passerelle. La garde (litellm/garde.py) interdit en plus aux requêtes
@@ -9,7 +10,9 @@
 # (provider.only, vérifié le 2026-09-25), avec repli de l'un à l'autre quand le premier choisi est saturé
 # (allow_fallbacks: true ; le repli ne sort pas de provider.only, vérifié le 2026-10-31).
 #   UE    : points d'accès en Union européenne. Pour Mistral et Google, seul le point d'accès « /eu »
-#           (Mistral publie aussi /zdr et /us, Google Vertex /global et /us).
+#           (Mistral publie aussi /zdr et /us, Google Vertex /global et /us). Depuis le 2026-12, OpenRouter ne
+#           publie les points d'accès régionaux (/eu) que sur le domaine eu.openrouter.ai : sync-openrouter.py
+#           les y lit et fusionne les deux listes.
 #   monde : fournisseurs dont OpenRouter publie un siège aux États-Unis (liste du 2026-09-25, revue le
 #           2026-12-15 : Cohere, désormais publié au Canada, et Novita, en Chine, retirés), sans
 #           conservation des données (data_collection: deny) ; fournisseurs chinois exclus. Données
@@ -23,6 +26,8 @@
 # prix_max_usd (facultatif) : plafond en $ par million de jetons (entrée, sortie), transmis à
 # OpenRouter (provider.max_price) : les points d'accès plus chers sont exclus du routage.
 # exclus (facultatif) : fournisseurs de la zone écartés pour ce modèle, ni routés ni comptés dans son prix.
+# niveau (facultatif, N1 par défaut) : N2 pour un modèle de données internes à diffusion restreinte (C2) ; le routage
+# reçoit alors provider.data_collection = deny et provider.zdr = true (fournisseur sans collecte ni conservation, UE).
 #
 # Alias d'OpenRouter (« ~… ») : déclarés avec les points d'accès, les prix et les limites de leur cible du moment
 # (alias_target), qu'OpenRouter résout à chaque requête ; un changement de cible est un écart du plan de synchronisation.
@@ -57,6 +62,12 @@ modeles:
   - {nom: ministral-8b, openrouter: mistralai/ministral-8b-2512, zone: UE}
   - {nom: devstral-2, openrouter: mistralai/devstral-2512, zone: UE}
   - {nom: voxtral-small-2507, openrouter: mistralai/voxtral-small-24b-2507, zone: UE}
+
+  # --- Mistral 5 Flash et Nano : aperçu public du 2026-12-17 (poids ouverts, entraînés avec NVIDIA) ; zone UE,
+  # point d'accès mistral/eu (api.eu.mistral.ai, +10 % sur le prix zdr de Mistral), sans entraînement ni conservation
+  # des données (ZDR), niveau N2 Interne. Leur fiche N2 les montre aussi au N1 (« accepte jusqu'à N2 ») ---
+  - {nom: mistral-5-flash, openrouter: mistralai/mistral-5-flash, zone: UE, niveau: N2}
+  - {nom: mistral-5-nano, openrouter: mistralai/mistral-5-nano, zone: UE, niveau: N2}
 
   # --- Google Gemini Flash-Lite, Vertex AI région UE ---
   - {nom: gemini-3.5-flash-lite, openrouter: google/gemini-3.5-flash-lite, zone: UE}

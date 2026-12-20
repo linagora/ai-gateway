@@ -23,6 +23,9 @@ Alias d'OpenRouter (« ~deepseek/deepseek-flash-latest ») : sans point d'accès
 dernier modèle d'une famille (alias_target de la liste des modèles). Points d'accès, prix et faits sont ceux de cette
 cible ; la déclaration garde l'alias, qu'OpenRouter résout à chaque appel, et note la cible (openrouter_cible) : quand
 OpenRouter en change, le plan signale l'écart.
+Zone UE : les points d'accès régionaux (/eu de Mistral et de Google Vertex) ne figurent plus dans la liste globale
+d'OpenRouter depuis le 2026-12 : ils sont lus sur https://eu.openrouter.ai/api/v1 et fusionnés avec la liste globale.
+Niveau N2 (niveau: N2 dans la liste) : le routage reçoit data_collection = deny et zdr = true.
 Modèles d'images (sortie « image ») : appelés par la conversation (modalities), où LiteLLM compte les jetons
 d'image au prix de sortie déclaré ; son API d'images, qui enregistre 0 €, est refusée par la garde. Prix de
 sortie = prix du jeton d'image × majoration (facultative, pour un minimum facturé par image) ; prix indicatif
@@ -47,6 +50,7 @@ import yaml
 LISTE = "/app/passerelle/liste-blanche-openrouter.yaml"
 PROXY = "http://localhost:4000/admin"
 OPENROUTER = "https://openrouter.ai/api/v1"
+OPENROUTER_UE = "https://eu.openrouter.ai/api/v1"
 SOURCE = "liste-blanche-openrouter"  # model_info.source des modèles gérés par ce script
 # Éditeur d'un modèle, d'après l'auteur de son identifiant OpenRouter (à défaut, l'auteur tel quel).
 EDITEURS = {"mistralai": "Mistral AI", "google": "Google", "z-ai": "Z.ai (Zhipu)", "deepseek": "DeepSeek",
@@ -114,6 +118,13 @@ def declaration(entree, cfg, modeles_openrouter):
     cible = ((modeles_openrouter.get(entree["openrouter"]) or {}).get("alias_target") or {}).get("slug")
     source = cible or entree["openrouter"]
     donnees = http("GET", f"{OPENROUTER}/models/{source}/endpoints", auth=False)["data"]
+    if entree["zone"] == "UE":
+        # Points d'accès régionaux UE (/eu de Mistral et de Google Vertex) : OpenRouter ne les publie plus dans la liste
+        # globale depuis le 2026-12, seulement sur le domaine UE. Fusion par tag : un point d'accès déjà présent dans
+        # la liste globale garde son entrée.
+        eu = http("GET", f"{OPENROUTER_UE}/models/{source}/endpoints", auth=False)["data"]
+        tags = {e["tag"] for e in donnees["endpoints"]}
+        donnees = {**donnees, "endpoints": donnees["endpoints"] + [e for e in eu["endpoints"] if e["tag"] not in tags]}
     # Paliers de service d'OpenRouter (service_tier « flex » ou « priority ») : points d'accès à part, que provider.only
     # n'atteint pas (vérifié le 2026-11-21 : deepseek-v4-pro, réduit à deepinfra/fp8/flex, refusé « permits only:
     # deepinfra »). Ni retenus, ni comptés dans le prix.
@@ -142,6 +153,12 @@ def declaration(entree, cfg, modeles_openrouter):
     provider = {"only": sorted({z for e in retenus for z in dans_zone(e["tag"], zone)}), "allow_fallbacks": True}
     if entree["zone"] == "monde":
         provider["data_collection"] = "deny"
+    if entree.get("niveau") == "N2":
+        # Niveau N2 (données internes à diffusion restreinte) : fournisseur sans collecte ni conservation. La zone UE
+        # limite déjà le routage à mistral/eu (api.eu.mistral.ai), dont la politique publiée par OpenRouter est sans
+        # entraînement ni conservation (vérifié le 2026-12-20).
+        provider["data_collection"] = "deny"
+        provider["zdr"] = True
     if plafond is not None:
         provider["max_price"] = {"prompt": plafond[0], "completion": plafond[1]}
     # Tarifs qu'OpenRouter facture à part et que LiteLLM sait compter : l'audio en entrée (au jeton audio, soit à la
