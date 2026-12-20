@@ -7,6 +7,10 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- The OpenRouter sync sends a `User-Agent` header: the EU domain refuses Python's default one (HTTP 403).
+
 ## [1.8.0] - 2026-12-20
 
 ### Added
