@@ -26,6 +26,7 @@ OpenRouter en change, le plan signale l'écart.
 Zone UE : les points d'accès régionaux (/eu de Mistral et de Google Vertex) ne figurent plus dans la liste globale
 d'OpenRouter depuis le 2026-12 : ils sont lus sur https://eu.openrouter.ai/api/v1 et fusionnés avec la liste globale.
 Niveau N2 (niveau: N2 dans la liste) : le routage reçoit data_collection = deny et zdr = true.
+En-tête User-Agent : le domaine européen d'OpenRouter refuse l'agent par défaut de Python (HTTP 403, Cloudflare 1010).
 Modèles d'images (sortie « image ») : appelés par la conversation (modalities), où LiteLLM compte les jetons
 d'image au prix de sortie déclaré ; son API d'images, qui enregistre 0 €, est refusée par la garde. Prix de
 sortie = prix du jeton d'image × majoration (facultative, pour un minimum facturé par image) ; prix indicatif
@@ -68,7 +69,8 @@ def agir(nom):
 
 
 def http(methode, url, corps=None, auth=True):
-    entetes = {"Content-Type": "application/json"}
+    # Le domaine européen d'OpenRouter refuse l'agent par défaut de Python (HTTP 403, Cloudflare 1010).
+    entetes = {"Content-Type": "application/json", "User-Agent": "ai-gateway-sync"}
     if auth:
         entetes["Authorization"] = f"Bearer {os.environ['LITELLM_MASTER_KEY']}"
     req = urllib.request.Request(url, method=methode, headers=entetes, data=json.dumps(corps).encode() if corps is not None else None)
