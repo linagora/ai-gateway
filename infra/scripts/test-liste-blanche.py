@@ -81,6 +81,8 @@ for nom, m in sorted(openrouter.items()):
     entree = liste.get(nom) or {}
     zone = set(cfg["zones"].get(entree.get("zone"), [])) - set(entree.get("exclus", []))
     controle(f"{nom} : servi uniquement dans sa zone, repli entre ses points d'accès", bool(p.get("only")) and set(p["only"]) <= set(zone) and p.get("allow_fallbacks") is True, json.dumps(p))
+    if entree.get("niveau") == "N2":
+        controle(f"{nom} : niveau N2 servi sans collecte ni conservation (ZDR)", p.get("data_collection") == "deny" and p.get("zdr") is True, json.dumps(p))
 
 # 1 bis. Faits techniques déclarés pour le catalogue du portail : éditeur, capacités, hébergeurs, zone
 CAPACITES = {"images", "generation_images", "audio_video", "raisonnement"}
