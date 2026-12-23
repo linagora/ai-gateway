@@ -31,11 +31,18 @@ Réponses en flux (stream) : LiteLLM y reprend le coût que renvoie le fournisse
 le 2026-10-15 : 7,7 % de plus ; même code sur la branche principale de LiteLLM). Au chargement de la garde, LiteLLM est réglé
 pour suivre en flux la même règle que hors flux : le coût renvoyé par le fournisseur est écarté pour un modèle à tarif déclaré.
 
-Modèles qui n'acceptent de message système qu'en tête de la conversation (model_info.systeme_en_tete : Qwen3.8 chez
-OVHcloud, dont le gabarit refuse les autres, et des modèles de Scaleway) : Claude Code envoie par /v1/messages des
+Modèles qui n'acceptent de message système qu'en tête de la conversation (model_info.systeme_en_tete : des modèles de
+Scaleway, comme mistral-small-3.2, dont le gabarit refuse les autres) : Claude Code envoie par /v1/messages des
 entrées « system » au milieu de la conversation (son environnement, après la première question ; 2.1.314), que LiteLLM
 transmet à leur place (1.102.1). La garde les rattache au message de l'utilisateur qui les précède, entre balises
 <system-reminder>, comme Claude Code le fait de ses rappels.
+
+Sortie demandée (max_tokens, max_completion_tokens, max_output_tokens) : Scaleway refuse (400) une requête qui demande plus
+que la sortie maximale du modèle, fût-ce d'un jeton (essayé le 2026-12-23 sur ses douze modèles de conversation). Or
+OpenCode demande jusqu'à celle que lui donne sa configuration, écrite un jour donné par le portail : pour qwen3.8 servi par
+OVHcloud, 254 298 jetons, contre 32 768 chez Scaleway. Pour un modèle qui déclare model_info.sortie_plafonnee, la garde
+ramène la demande à sa sortie maximale (model_info.max_output_tokens). Une réponse plus longue s'y arrête, et l'appelant le
+lit dans finish_reason (length).
 
 Transcriptions (/v1/audio/transcriptions) : LiteLLM les compte à la durée de l'audio, qu'il lit avec la bibliothèque
 soundfile, et à 0 € sans erreur s'il ne la lit pas (1.102.1). La garde lit la durée avant l'appel, avec la fonction de
@@ -64,6 +71,10 @@ PARAMETRES_INTERDITS = frozenset({
 MOTIFS_APPELS_REFUSES = ("image", "video")
 
 PROFONDEURS_RECHERCHE = ("low", "medium", "high")
+
+# Sortie que demande une requête : /v1/chat/completions (les deux premiers), /v1/messages et /v1/completions (max_tokens),
+# /v1/responses (max_output_tokens).
+PARAMETRES_DE_SORTIE = ("max_tokens", "max_completion_tokens", "max_output_tokens")
 
 # Refus de /v1/messages et de /v1/responses pour un modèle qui déclare des préférences de fournisseur (voir plus haut).
 REFUS_API_RESPONSES = (
@@ -145,6 +156,15 @@ def systeme_en_tete(modele):
     return any((deploiement.get("model_info") or {}).get("systeme_en_tete") for deploiement in deploiements)
 
 
+def sortie_maximale(modele):
+    """Sortie maximale, en jetons, d'un modèle qui déclare model_info.sortie_plafonnee, None sinon."""
+    from litellm.proxy.proxy_server import llm_router
+
+    deploiements = (llm_router.get_model_list(model_name=modele) if llm_router is not None and modele else None) or []
+    faits = [deploiement.get("model_info") or {} for deploiement in deploiements]
+    return min((f["max_output_tokens"] for f in faits if f.get("sortie_plafonnee") and f.get("max_output_tokens")), default=None)
+
+
 def rappels_systeme(messages):
     """Messages au format Anthropic sans entrée « system » : le texte de chacune, entre balises <system-reminder>, rejoint
     le message de l'utilisateur qui la précède, ou un nouveau message de l'utilisateur après une réponse du modèle."""
@@ -188,6 +208,11 @@ class GardePasserelle(CustomLogger):
             data["file"].seek(0)
         if call_type == "anthropic_messages" and systeme_en_tete(data.get("model")):
             data["messages"] = rappels_systeme(data.get("messages") or [])
+        plafond = sortie_maximale(data.get("model"))
+        if plafond is not None:
+            for parametre in PARAMETRES_DE_SORTIE:
+                if isinstance(data.get(parametre), int) and data[parametre] > plafond:
+                    data[parametre] = plafond
         declaration = declaration_recherche(data.get("model"))
         if declaration is not None:
             if call_type != "acompletion":

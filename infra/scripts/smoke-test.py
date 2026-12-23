@@ -43,6 +43,9 @@ OpenRouter (converti en euros) à 2 % près ; /v1/messages et /v1/responses, où
 être refusés par la garde. Une réponse qui cite des sources du web, pour un modèle sans prix de recherche déclaré, est un
 échec : sa recherche ne serait pas comptée.
 
+Un modèle de conversation de Scaleway (sortie_plafonnee) reçoit en plus une demande qui dépasse sa sortie maximale : la
+garde doit l'y ramener, Scaleway la refuserait (400).
+
 Exécuté DANS le conteneur litellm (la clé maître y est déjà en variable d'environnement) :
   docker compose exec -T litellm python3 - <model_name> < scripts/smoke-test.py
 """
@@ -151,8 +154,8 @@ def depense(token):
 
 # Deux textes : un vecteur par texte.
 TEXTES = ["La passerelle compte chaque jeton au tarif déclaré.", "Un modèle d'embeddings rend un vecteur par texte."]
-# Modèles qui acceptent une taille réduite (dimensions) : qwen3-embedding-8b chez OVH (vérifié le 2026-10-04) et chez
-# Scaleway (le 2026-11-21) ; les autres doivent la refuser (400).
+# Modèles qui acceptent une taille réduite (dimensions) : qwen3-embedding-8b, chez Scaleway, et son double (vérifié le
+# 2026-11-21) ; les autres doivent la refuser (400).
 TAILLE_REGLABLE = {"qwen3-embedding-8b", "qwen3-embedding-8b-scaleway"}
 
 
@@ -342,6 +345,17 @@ def controle_outil_openai(test_key, echecs):
     if not conforme:
         print(json.dumps(rep, ensure_ascii=False)[:300])
         echecs.append("OpenCode (outil)")
+
+
+def controle_sortie(test_key, echecs):
+    """Une demande qui dépasse d'un jeton la sortie maximale du modèle : la garde l'y ramène, son hébergeur la refuserait."""
+    demande = mi["max_output_tokens"] + 1
+    corps = {"model": MODEL, "messages": [{"role": "user", "content": "Réponds uniquement par le mot OK."}], "max_tokens": demande}
+    st, rep, _ = call("POST", "/v1/chat/completions", corps, key=test_key)
+    step(f"sortie — {demande} jetons demandés, un de plus que le maximum du modèle → HTTP {st} → {'conforme' if st == 200 else 'échec'}")
+    if st != 200:
+        print(json.dumps(rep, ensure_ascii=False)[:300])
+        echecs.append("sortie (plafond)")
 
 
 def controle_embeddings(test_key, token_id, echecs):
@@ -729,6 +743,8 @@ try:
                 if {"Claude Code (outil)", "OpenCode (outil)"} & set(echecs):
                     step("assistants de code — échec : le portail leur propose ce modèle, qui n'appelle pas d'outil ; le déclarer "
                          "sans appel d'outils (appel_outils: false) ou corriger sa route")
+        if mi.get("sortie_plafonnee"):
+            controle_sortie(test_key, echecs)
 finally:
     if token_id:
         st, _, _ = call("POST", "/key/delete", {"keys": [token_id]})

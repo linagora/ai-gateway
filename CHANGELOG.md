@@ -7,6 +7,27 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Models: `qwen3.8` and `qwen3-embedding-8b`, at the N3 Confidential level, move from OVHcloud to Scaleway under the same
+  names. `qwen3.8` now costs €0.60 / €3.30 per million tokens (€0.12 for cached input), and its answers are limited to
+  32,768 tokens. `qwen3-embedding-8b` keeps its price and returns equivalent vectors.
+- Models: a request that asks a Scaleway chat model for more output than it allows (`max_tokens`) gets the model's limit,
+  instead of Scaleway's refusal (HTTP 400). OpenCode configurations made while OVHcloud served `qwen3.8` keep working.
+- Models: `mistral-small-3.2` moves to the N3 level, served by Scaleway in France; it no longer had an EU endpoint on
+  OpenRouter.
+- Models: DeepSeek V4.1 Flash at Scaleway takes the name of the version it serves, `deepseek-v4.1-flash-1214-scaleway`, at
+  the same price: Scaleway has replaced version 1017 with 1214.
+- Models: `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway`, `mistral-small-3.2-scaleway` and
+  `deepseek-v4.1-flash-1017-scaleway` leave the catalogue. Keys that list them can still call them.
+- Operations: `declare-modeles-directs.py` updates the whole declaration of a model, prices included. A model still
+  declared by the OpenRouter allowlist under the same name is reported and left as it is.
+
+### Removed
+
+- Models: `bge-m3` and `bge-multilingual-gemma2`, replaced by `qwen3-embedding-8b`. OVHcloud no longer serves any model.
+- Operations: `mesurer-vecteurs.py`, which compared the embeddings of OVHcloud and Scaleway.
+
 ## [1.9.1] - 2026-12-23
 
 ### Fixed
