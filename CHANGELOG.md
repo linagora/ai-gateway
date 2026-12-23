@@ -7,6 +7,8 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-23
+
 ### Fixed
 
 - The OpenRouter sync reports a model that OpenRouter no longer publishes (HTTP 404) and carries on with the others,
@@ -300,7 +302,8 @@ First release of the gateway and its portal.
 - Development: translations left by the screenshots in the development catalog (#91); JEV no longer counted
   in the allowlist acceptance test (#106).
 
-[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/linagora/ai-gateway/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/linagora/ai-gateway/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/linagora/ai-gateway/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/linagora/ai-gateway/compare/v1.7.0...v1.8.0
