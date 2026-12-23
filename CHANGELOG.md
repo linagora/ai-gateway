@@ -7,6 +7,11 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- The OpenRouter sync reports a model that OpenRouter no longer publishes (HTTP 404) and carries on with the others,
+  instead of stopping there.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added

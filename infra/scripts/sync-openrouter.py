@@ -6,9 +6,9 @@ et vérifie qu'aucun autre modèle OpenRouter, ni aucun joker, n'y est déclaré
 Sans option : affiche le plan et sort en erreur s'il reste un écart. --appliquer crée ou met à jour les
 modèles de la liste ; --seulement=nom,nom limite ces créations et mises à jour aux modèles nommés (les autres
 écarts restent signalés) ; --supprimer-hors-liste supprime en plus les modèles OpenRouter qui n'y figurent pas.
-Un modèle de la liste sans point d'accès retenu (aucun dans sa zone, ou aucun sous son plafond), ou dont OpenRouter
-publie un autre prix de recherche que la liste, est un écart : signalé, sa déclaration laissée en l'état, sans arrêter
-le passage pour les autres modèles.
+Un modèle de la liste qu'OpenRouter ne publie plus (404), sans point d'accès retenu (aucun dans sa zone, ou aucun sous
+son plafond), ou dont OpenRouter publie un autre prix de recherche que la liste, est un écart : signalé, sa déclaration
+laissée en l'état, sans arrêter le passage pour les autres modèles.
 
 Pour chaque modèle : points d'accès OpenRouter de sa zone (API publique /models/<id>/endpoints), hors paliers de
 service (flex, priority), que le routage par provider.only n'atteint pas ; prix
@@ -78,12 +78,30 @@ def http(methode, url, corps=None, auth=True):
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        raise SystemExit(f"{methode} {url} : HTTP {e.code} {e.read()[:300]!r}")
+        raise ErreurHTTP(methode, url, e)
+
+
+class ErreurHTTP(SystemExit):
+    """Refus d'une API : arrête le passage, avec son message, sauf si l'appelant traite son statut."""
+
+    def __init__(self, methode, url, erreur):
+        super().__init__(f"{methode} {url} : HTTP {erreur.code} {erreur.read()[:300]!r}")
+        self.statut = erreur.code
 
 
 class SansPointDAcces(Exception):
-    """Aucun point d'accès OpenRouter retenu pour un modèle de la liste, ou aucun au prix de recherche de la liste : écart
-    signalé, sans arrêter le passage."""
+    """Modèle de la liste qu'OpenRouter ne publie plus, sans point d'accès retenu, ou sans point d'accès au prix de recherche
+    de la liste : écart signalé, sans arrêter le passage."""
+
+
+def fiche_openrouter(base, modele):
+    """Fiche publique d'un modèle, avec ses points d'accès."""
+    try:
+        return http("GET", f"{base}/models/{modele}/endpoints", auth=False)["data"]
+    except ErreurHTTP as e:
+        if e.statut == 404:
+            raise SansPointDAcces(f"{modele} absent d'OpenRouter ({base} : HTTP 404)") from None
+        raise
 
 
 def dans_zone(tag, zone):
@@ -119,12 +137,12 @@ def declaration(entree, cfg, modeles_openrouter):
     # publiée, l'alias n'a aucun point d'accès : écart signalé.
     cible = ((modeles_openrouter.get(entree["openrouter"]) or {}).get("alias_target") or {}).get("slug")
     source = cible or entree["openrouter"]
-    donnees = http("GET", f"{OPENROUTER}/models/{source}/endpoints", auth=False)["data"]
+    donnees = fiche_openrouter(OPENROUTER, source)
     if entree["zone"] == "UE":
         # Points d'accès régionaux UE (/eu de Mistral et de Google Vertex) : OpenRouter ne les publie plus dans la liste
         # globale depuis le 2026-12, seulement sur le domaine UE. Fusion par tag : un point d'accès déjà présent dans
         # la liste globale garde son entrée.
-        eu = http("GET", f"{OPENROUTER_UE}/models/{source}/endpoints", auth=False)["data"]
+        eu = fiche_openrouter(OPENROUTER_UE, source)
         tags = {e["tag"] for e in donnees["endpoints"]}
         donnees = {**donnees, "endpoints": donnees["endpoints"] + [e for e in eu["endpoints"] if e["tag"] not in tags]}
     # Paliers de service d'OpenRouter (service_tier « flex » ou « priority ») : points d'accès à part, que provider.only
