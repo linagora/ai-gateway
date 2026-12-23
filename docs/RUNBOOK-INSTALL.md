@@ -342,7 +342,13 @@ Scaleway promet un préavis de trois mois pour un modèle Active et d'un mois po
 - **Étapes**, pour chaque modèle retenu :
   1. le niveau déclaré, celui du reporting, passe à N3 pour ce modèle dans `declare-modeles-directs.py`, par une version publiée. Le script, rejoué sur le serveur, répond « informations complétées » : le niveau est réécrit, les tarifs ne changent pas ;
   2. 🧑 le niveau de la fiche passe à N3 : Gestion › Catalogue, « Niveau maximal » N3, Enregistrer. C'est ce niveau que le portail applique, au catalogue comme aux demandes de clé ;
-  3. 🧑 une nouveauté, le même jour : modèles disponibles en N3. À la sortie de l'essai du lot (#221), elle annonce aussi la date de la bascule, un mois plus tard ; les nouveaux prix de qwen3.8 et le plafond de sa sortie, avec la demande de régénérer les configurations d'OpenCode et de Claude Code ; le changement d'index, si les vecteurs diffèrent ; la fin de service de `qwen3.8-scaleway` et de `qwen3-embedding-8b-scaleway` le jour de la bascule.
+  3. aussitôt après, les clés Expérimental dont tous les modèles sont passés en N3 y passent aussi, sans changer de secret (décision du 2026-12-15) : sans cela, leur renouvellement, au niveau Expérimental, ne proposerait plus leurs modèles. Une clé qui garde un modèle Expérimental reste Expérimental. Le script liste ce qu'il convertirait ; 🧑 après confirmation explicite de l'utilisateur, il convertit avec `--convertir <uid de l'admin>` :
+     ```bash
+     ssh ia-host 'cd /opt/linagora-ia && docker compose exec -T portal node --input-type=module - < scripts/convertir-cles-experimentales.mjs'
+     ssh ia-host 'cd /opt/linagora-ia && docker compose exec -T portal node --input-type=module - --convertir <uid> < scripts/convertir-cles-experimentales.mjs'
+     ```
+     **Contrôle** : code de sortie 0 (« ✔ <clé> : passée de EXP à N3 »), et la première commande, rejouée, n'a plus rien à convertir. Le journal d'audit du portail garde la liste des clés converties (`KEY_LEVEL_CHANGED`), pour un retour arrière. Le reporting lit le niveau actuel d'une clé : l'usage passé d'une clé convertie y paraît en N3 ;
+  4. 🧑 une nouveauté, le même jour : modèles disponibles en N3. À la sortie de l'essai du lot (#221), elle annonce aussi la date de la bascule, un mois plus tard ; les nouveaux prix de qwen3.8 et le plafond de sa sortie, avec la demande de régénérer les configurations d'OpenCode et de Claude Code ; le changement d'index, si les vecteurs diffèrent ; la fin de service de `qwen3.8-scaleway` et de `qwen3-embedding-8b-scaleway` le jour de la bascule.
 
 **Quotas** : Scaleway les fixe pour l'organisation, en requêtes et en jetons par minute et par modèle, avec 100 requêtes simultanées tous modèles confondus.
 - Ils sont partagés par tous les projets de l'organisation : la passerelle, qui n'a qu'une clé, consomme les mêmes quotas que les autres projets.
