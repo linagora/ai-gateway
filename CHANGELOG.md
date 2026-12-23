@@ -7,6 +7,14 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- The OpenRouter sync reports a model that OpenRouter no longer publishes (HTTP 404) and carries on with the others,
+  instead of stopping there.
+- `deepseek-v4.1-flash-1214` and `deepseek-flash-latest` leave out Perplexity, ModelRun and Venice, whose shorter context
+  or output would have been declared for the models. `qwen3.8-public` leaves out CoreWeave and Crusoe, whose cached input
+  price would have raised the model's declared one.
+
 ## [1.9.0] - 2026-12-23
 
 ### Added
