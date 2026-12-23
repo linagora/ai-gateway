@@ -7,6 +7,8 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
 ### Added
 
 - Operations: `convertir-cles-experimentales.mjs` moves an Experimental key to the N3 level once all its models have left
@@ -290,7 +292,8 @@ First release of the gateway and its portal.
 - Development: translations left by the screenshots in the development catalog (#91); JEV no longer counted
   in the allowlist acceptance test (#106).
 
-[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/linagora/ai-gateway/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/linagora/ai-gateway/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/linagora/ai-gateway/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/linagora/ai-gateway/compare/v1.6.1...v1.7.0
