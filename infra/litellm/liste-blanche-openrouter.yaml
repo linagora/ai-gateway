@@ -99,12 +99,13 @@ modeles:
   # plafonné au prix de V4.1 Flash. Sans Featherless : le modèle déclare le plus petit contexte et la plus petite
   # sortie de ses points d'accès, que reprennent les configurations d'OpenCode et de Claude Code du portail ; ceux de
   # Featherless (262 144 et 32 768 jetons, contre 1 040 000 et 393 216 au moins pour les autres) les auraient réduits
-  # (décision de l'utilisateur du 2026-12-15) ---
-  - {nom: deepseek-v4.1-flash-1214, openrouter: deepseek/deepseek-v4.1-flash-1214, zone: monde, prix_max_usd: [0.21, 0.84], exclus: [featherless]}
+  # (décision de l'utilisateur du 2026-12-15). De même sans Perplexity (262 144 et 65 536 jetons), ModelRun (131 072 en
+  # sortie) ni Venice (1 000 000 et 262 144), apparus depuis (décision de l'utilisateur du 2026-12-23) ---
+  - {nom: deepseek-v4.1-flash-1214, openrouter: deepseek/deepseek-v4.1-flash-1214, zone: monde, prix_max_usd: [0.21, 0.84], exclus: [featherless, modelrun, perplexity, venice]}
 
   # --- DeepSeek Flash Latest : alias d'OpenRouter vers la dernière version de DeepSeek Flash (V4.1 Flash 1214 au
-  # 2026-12-15), pour en suivre les mises à jour ; même plafond et même exclusion que cette version (demande du 2026-12-15) ---
-  - {nom: deepseek-flash-latest, openrouter: "~deepseek/deepseek-flash-latest", zone: monde, prix_max_usd: [0.21, 0.84], exclus: [featherless]}
+  # 2026-12-15), pour en suivre les mises à jour ; même plafond et mêmes exclusions que cette version (demande du 2026-12-15) ---
+  - {nom: deepseek-flash-latest, openrouter: "~deepseek/deepseek-flash-latest", zone: monde, prix_max_usd: [0.21, 0.84], exclus: [featherless, modelrun, perplexity, venice]}
 
   # --- GLM-5.3 Flash : Inceptron, son seul point d'accès en UE depuis le retrait de NextBit, ne le sert plus correctement
   # (refus 429 et réponses en 30 à 60 s le 2026-10-07) ; zone monde, plafonné au prix déclaré jusque-là (décision de
@@ -129,8 +130,10 @@ modeles:
   # (qwen3.8) : ouverte pour pouvoir désactiver le raisonnement par requête (ticket #189).
   # Aucun point d'accès en UE, zone monde ; le point d'accès d'Alibaba (fournisseur chinois) est exclu. Plafonné pour
   # écarter les points d'accès les plus chers : au 2026-11-05, 9 des 14 de la zone restent ; CoreWeave, Novita,
-  # Cloudflare, Venice et Cerebras sont écartés (ticket #189) ---
-  - {nom: qwen3.8-public, openrouter: qwen/qwen3.8-27b, zone: monde, prix_max_usd: [0.45, 2.5]}
+  # Cloudflare, Venice et Cerebras sont écartés (ticket #189). Sans CoreWeave, repassé sous le plafond, ni Crusoe : leur
+  # prix de lecture du cache (0,15 $, contre 0,06 $ au plus pour les autres au 2026-12-23) ferait monter le prix déclaré du
+  # cache, pour tous les appels, comme Morph pour kimi-k3 (décision de l'utilisateur du 2026-12-23) ---
+  - {nom: qwen3.8-public, openrouter: qwen/qwen3.8-27b, zone: monde, prix_max_usd: [0.45, 2.5], exclus: [coreweave, crusoe]}
 
   # --- NVIDIA Nemotron 3.5 Content Safety : aucun point d'accès en UE, zone monde ; servi par DeepInfra,
   # sans repli et sans collecte de données (demande de l'utilisateur du 2026-10-10) ---
