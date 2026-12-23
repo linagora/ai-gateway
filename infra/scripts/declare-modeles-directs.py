@@ -41,7 +41,9 @@ PARAMETRES_HORS_OPENAI_SCALEWAY = ["top_k", "min_p", "repetition_penalty", "top_
 # Paramètre que refusent les modèles servis avec décodage spéculatif : « The min_p and logit_bias sampling parameters are
 # not yet supported with speculative decoding » (min_p, refusé au-delà de 0, est écarté pour toute la famille).
 PARAMETRES_REFUSES_DECODAGE_SPECULATIF = ["logit_bias"]
-RELEVE_PRIX_SCALEWAY = "2026-11-21"  # date du relevé des prix publics de Scaleway
+# Date du relevé des prix publics de Scaleway. Son catalogue de produits les donne sans clé (sku en
+# /ai/generative_apis/consumption/) : https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products
+RELEVE_PRIX_SCALEWAY = "2026-12-23"
 ORDRE_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]  # du plus faible au plus fort, comme sync-openrouter.py
 # Faits communs aux modèles de Scaleway, appelés dans le projet dédié à la passerelle. N3 depuis la fin de l'essai (ticket
 # #221) : hébergement en France, accord du juridique (ticket #220).
