@@ -7,6 +7,11 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Models: the fifteen Scaleway models leave the trial for the N3 Confidential level, under the same names and at the
+  same prices. They run in France, and the portal also lists them for N1 Public and N2 Internal data.
+
 ## [1.8.1] - 2026-12-20
 
 ### Fixed

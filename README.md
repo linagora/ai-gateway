@@ -85,7 +85,7 @@ self-hosted on a single virtual machine with Docker Compose.
 - **Model allowlist.** OpenRouter models are allowlisted one by one, each routed only to the providers of its
   execution zone, falling back from one to another when the first is saturated; models served outside the EU
   only go to providers that do not collect the data, under a price cap where needed. Confidential data goes to
-  models hosted in France on OVHcloud AI Endpoints.
+  models hosted in France, on OVHcloud AI Endpoints and Scaleway Generative APIs.
 - **Guard hook.** Requests may not switch model or provider through their parameters (fallbacks, provider
   preferences, plugins, presets), nor use the image and video APIs whose cost would escape key budgets.
 - **Privacy by default.** Prompts and responses are never stored in spend logs, and per-request details are

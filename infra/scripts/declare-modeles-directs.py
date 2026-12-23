@@ -1,8 +1,8 @@
 """Déclare dans LiteLLM les modèles hors de la liste blanche OpenRouter : Qwen3.8 et trois modèles d'embeddings
 (OVHcloud, N3, ticket #125), JEV (Typesafe, niveau Expérimental, par l'API System One d'OpenRouter, ticket #104),
 Nox-4B (N3, même API que JEV, sur une carte GPU de LINAGORA), d3-ultra (vLLM Semantic Router, niveau Expérimental,
-même API que JEV, par l'accès gratuit de decision.vllm-sr.ai) et les modèles de Scaleway (niveau Expérimental pendant
-l'essai, spécification #204).
+même API que JEV, par l'accès gratuit de decision.vllm-sr.ai) et les modèles de Scaleway (N3 depuis la fin de l'essai,
+spécification #204).
 Idempotent : un modèle absent est déclaré ; un modèle présent reçoit les informations ci-dessous (toutes, pour ne
 rien réécrire de ce que LiteLLM dérive lui-même), sa route, son adresse et sa clé (des références à l'environnement),
 et les paramètres qu'il écarte ; ses tarifs restent inchangés.
@@ -76,9 +76,10 @@ PARAMETRES_HORS_OPENAI_SCALEWAY = ["top_k", "min_p", "repetition_penalty", "top_
 PARAMETRES_REFUSES_DECODAGE_SPECULATIF = ["logit_bias"]
 RELEVE_PRIX_SCALEWAY = "2026-11-21"  # date du relevé des prix publics de Scaleway
 ORDRE_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]  # du plus faible au plus fort, comme sync-openrouter.py
-# Faits communs aux modèles de Scaleway, appelés dans le projet dédié à la passerelle, au niveau Expérimental pendant l'essai.
+# Faits communs aux modèles de Scaleway, appelés dans le projet dédié à la passerelle. N3 depuis la fin de l'essai (ticket
+# #221) : hébergement en France, accord du juridique (ticket #220).
 ACCES_SCALEWAY = {"api_base": "os.environ/SCALEWAY_API_BASE", "api_key": "os.environ/SCALEWAY_API_KEY"}
-FAITS_SCALEWAY = {"source": "scaleway", "fournisseur": "Scaleway", "hebergeurs": ["Scaleway"], "zone": "UE", "data_level": "EXP",
+FAITS_SCALEWAY = {"source": "scaleway", "fournisseur": "Scaleway", "hebergeurs": ["Scaleway"], "zone": "UE", "data_level": "N3",
                   "hosting": "SCALEWAY", "pricing_currency": "EUR", "fx_rate_usd_eur": TAUX_USD_EUR}
 
 
@@ -100,11 +101,10 @@ def par_seconde(prix_minute):
 def modele_conversation_scaleway(nom, nom_scaleway, editeur, *, prix_entree, prix_sortie, contexte, sortie_max, capacites,
                                  prix_cache=None, appel_outils=True, efforts_raisonnement=(), effort_par_defaut=None,
                                  systeme_en_tete=False, parametres_ecartes=()):
-    """Modèle de conversation de Scaleway, au niveau Expérimental pendant l'essai. Prix en € HT par million de jetons
-    (entrée, sortie, et jetons lus en cache quand Scaleway leur publie un prix), relevés le RELEVE_PRIX_SCALEWAY ; contexte
-    et sortie maximale en jetons ; texte accepté en entrée, images et vidéos si les capacités en comptent. Les autres faits
-    viennent des appels directs : appel d'outils, efforts de raisonnement (dans l'ordre d'ORDRE_EFFORTS), message système
-    accepté seulement en tête, paramètres refusés."""
+    """Modèle de conversation de Scaleway. Prix en € HT par million de jetons (entrée, sortie, et jetons lus en cache quand
+    Scaleway leur publie un prix), relevés le RELEVE_PRIX_SCALEWAY ; contexte et sortie maximale en jetons ; texte accepté en
+    entrée, images et vidéos si les capacités en comptent. Les autres faits viennent des appels directs : appel d'outils,
+    efforts de raisonnement (dans l'ordre d'ORDRE_EFFORTS), message système accepté seulement en tête, paramètres refusés."""
     efforts = list(efforts_raisonnement)
     if (efforts and "raisonnement" not in capacites) or not set(efforts) <= set(ORDRE_EFFORTS) \
             or efforts != sorted(efforts, key=ORDRE_EFFORTS.index) or effort_par_defaut not in (None, *efforts):
@@ -161,8 +161,8 @@ def modele_conversation_scaleway(nom, nom_scaleway, editeur, *, prix_entree, pri
 
 
 def modele_embeddings_scaleway(nom, nom_scaleway, editeur, *, prix_entree, contexte, taille):
-    """Modèle d'embeddings de Scaleway, au niveau Expérimental pendant l'essai, facturé à l'entrée seule. Prix en € HT par
-    million de jetons d'entrée, relevé le RELEVE_PRIX_SCALEWAY ; contexte en jetons par texte ; taille des vecteurs."""
+    """Modèle d'embeddings de Scaleway, facturé à l'entrée seule. Prix en € HT par million de jetons d'entrée, relevé le
+    RELEVE_PRIX_SCALEWAY ; contexte en jetons par texte ; taille des vecteurs."""
     return {
         "model_name": nom,
         "litellm_params": {
@@ -189,8 +189,8 @@ def modele_embeddings_scaleway(nom, nom_scaleway, editeur, *, prix_entree, conte
 
 
 def modele_transcription_scaleway(nom, nom_scaleway, editeur, *, prix_minute):
-    """Modèle de transcription de Scaleway, au niveau Expérimental pendant l'essai, facturé à la durée de l'audio. Prix en
-    € HT par minute, relevé le RELEVE_PRIX_SCALEWAY : déclaré à LiteLLM par seconde, au portail par minute."""
+    """Modèle de transcription de Scaleway, facturé à la durée de l'audio. Prix en € HT par minute, relevé le
+    RELEVE_PRIX_SCALEWAY : déclaré à LiteLLM par seconde, au portail par minute."""
     prix = f"{prix_minute:g}".replace(".", ",")  # 0,003 : montant() arrondirait au centime
     return {
         "model_name": nom,
@@ -216,8 +216,8 @@ def modele_transcription_scaleway(nom, nom_scaleway, editeur, *, prix_minute):
 
 
 def modele_ocr_scaleway(nom, nom_scaleway, editeur, *, prix_entree):
-    """Modèle d'OCR de Scaleway, au niveau Expérimental pendant l'essai, appelé par les chat completions avec un seul PDF
-    dans le message. Facturé à l'entrée seule : prix en € HT par million de jetons d'entrée, relevé le RELEVE_PRIX_SCALEWAY."""
+    """Modèle d'OCR de Scaleway, appelé par les chat completions avec un seul PDF dans le message. Facturé à l'entrée seule :
+    prix en € HT par million de jetons d'entrée, relevé le RELEVE_PRIX_SCALEWAY."""
     return {
         "model_name": nom,
         "litellm_params": {
