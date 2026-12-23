@@ -103,6 +103,8 @@ def modele_conversation_scaleway(nom, nom_scaleway, editeur, *, prix_entree, pri
                               f"par million de jetons (entrée / sortie){mention_cache}, relevé le {RELEVE_PRIX_SCALEWAY}",
             "max_input_tokens": contexte,
             "max_output_tokens": sortie_max,
+            # Scaleway refuse une requête qui demande plus que cette sortie : la garde (litellm/garde.py) l'y ramène.
+            "sortie_plafonnee": True,
             # Contenus acceptés et produits, lus par le portail pour la configuration d'OpenCode. Parmi les modèles de
             # conversation de Scaleway, la capacité audio_video ne vaut que pour des vidéos : aucun n'y prend l'audio.
             "contenus_entree": ["text", *(["image"] if "images" in capacites else []), *(["video"] if "audio_video" in capacites else [])],

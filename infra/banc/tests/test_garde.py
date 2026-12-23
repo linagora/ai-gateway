@@ -1,6 +1,7 @@
-"""Les refus de la garde (infra/litellm/garde.py) : la requête ne part pas au faux modèle, et l'appelant lit le texte du refus."""
+"""La garde (infra/litellm/garde.py). Ses refus : la requête ne part pas au faux modèle, et l'appelant lit le texte du refus.
+Ce qu'elle change dans une requête : la sortie demandée, telle que le faux modèle la reçoit."""
 from support.audio import recette, wav
-from support.banc import CONVERSATION, EMBEDDINGS, CasBanc
+from support.banc import CONVERSATION, EMBEDDINGS, SORTIE_MAXIMALE, SORTIE_PLAFONNEE, CasBanc
 
 # Les paramètres de PARAMETRES_INTERDITS dans garde.py, recopiés ici avec une valeur qui changerait de modèle ou de
 # fournisseur : la liste du test est indépendante de celle de la garde, pour qu'un paramètre retiré de la garde fasse
@@ -57,6 +58,52 @@ class TestGardeParametres(CasBanc):
         reponse = self.transcrire("extrait.ogg", "audio/ogg", recette("extrait.ogg"), preset="autre-reglage")
 
         self.assertRefuse(reponse, refus_de_parametre("preset"))
+
+
+class TestGardeSortie(CasBanc):
+    # Ce qu'OpenCode demande à un modèle dont il connaît 262 144 jetons de sortie.
+    TROP = 254298
+
+    def assertSortieRecue(self, reponse, attendue):
+        """La requête aboutit, et le faux modèle a reçu la sortie demandée sous ce nom et à cette valeur, et aucune autre."""
+        self.assertEqual(reponse.statut, 200, reponse.texte)
+        [appel] = self.modele.appels
+        self.assertEqual({nom: appel.corps[nom] for nom in ("max_tokens", "max_completion_tokens") if nom in appel.corps}, attendue)
+
+    def test_une_sortie_au_dela_du_maximum_du_modele_y_est_ramenee(self):
+        for nom in ("max_tokens", "max_completion_tokens"):
+            with self.subTest(nom):
+                self.modele.reinitialiser()
+
+                reponse = self.conversation(model=SORTIE_PLAFONNEE, **{nom: self.TROP})
+
+                self.assertSortieRecue(reponse, {nom: SORTIE_MAXIMALE})
+
+    def test_l_api_messages_aussi(self):
+        reponse = self.passerelle.appeler("POST", "/v1/messages", {
+            "model": SORTIE_PLAFONNEE, "max_tokens": self.TROP, "messages": [{"role": "user", "content": "Bonjour ?"}]})
+
+        self.assertSortieRecue(reponse, {"max_tokens": SORTIE_MAXIMALE})
+
+    def test_l_api_responses_aussi(self):
+        reponse = self.passerelle.appeler("POST", "/v1/responses", {
+            "model": SORTIE_PLAFONNEE, "max_output_tokens": self.TROP, "input": "Bonjour ?"})
+
+        self.assertSortieRecue(reponse, {"max_tokens": SORTIE_MAXIMALE})
+
+    def test_une_sortie_que_le_modele_accepte_ne_change_pas(self):
+        for demande in ({"max_tokens": SORTIE_MAXIMALE}, {"max_completion_tokens": 300}, {}):
+            with self.subTest(demande):
+                self.modele.reinitialiser()
+
+                reponse = self.conversation(model=SORTIE_PLAFONNEE, **demande)
+
+                self.assertSortieRecue(reponse, demande)
+
+    def test_un_modele_qui_ne_declare_pas_de_plafond_recoit_la_demande_telle_quelle(self):
+        reponse = self.conversation(max_tokens=self.TROP)
+
+        self.assertSortieRecue(reponse, {"max_tokens": self.TROP})
 
 
 class TestGardeAudio(CasBanc):

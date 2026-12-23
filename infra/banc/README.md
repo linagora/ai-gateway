@@ -11,8 +11,9 @@ l'appellent comme une application : ils envoient une requête et lisent la répo
 | `rabbitmq` | RabbitMQ officiel, avec son API de gestion. Les modules y publieront ; les tests y liront |
 | `banc` | Une image de LiteLLM qui attend : on y joue les tests (Python de la passerelle, bibliothèque standard seule). Ils y lancent le **faux modèle** (`:9001`) et le **faux service de quotas** (`:9002`) que la passerelle appelle |
 
-Les modèles du banc (`banc-conversation`, `banc-embeddings`, `banc-transcription`) sont déclarés dans la passerelle par son
-API d'administration, comme ceux de la production, vers le faux modèle. Aucune clé de fournisseur n'est nécessaire.
+Les modèles du banc (`banc-conversation`, `banc-sortie-plafonnee`, `banc-embeddings`, `banc-transcription`) sont déclarés dans
+la passerelle par son API d'administration, comme ceux de la production, vers le faux modèle. Aucune clé de fournisseur n'est
+nécessaire.
 
 ## Lancer le banc
 
@@ -57,15 +58,16 @@ Différent, et pourquoi :
   pas d'Internet ;
 - Caddy n'est pas dans le chemin : les tests parlent à LiteLLM directement, sous `/admin`. Ce que Caddy refuse ou limite (taille
   des fichiers audio, routes d'administration) ne se teste pas ici ;
-- les modèles sont déclarés par une route `openai/` vers le faux modèle, comme ceux d'OpenRouter en production ; ceux de
-  Scaleway y passent par les routes `scaleway/` et `hosted_vllm/`.
+- les modèles sont déclarés par une route `openai/` vers le faux modèle, comme ceux d'OpenRouter en production, sauf
+  `banc-sortie-plafonnee`, par la route `scaleway/`, comme les modèles de conversation de Scaleway ; la route `hosted_vllm/`
+  de leur modèle d'embeddings ne se teste pas ici.
 
 ## Ce que les tests couvrent
 
 | Fichier | Ce qu'il vérifie |
 |---|---|
 | [`tests/test_requetes.py`](tests/test_requetes.py) | Chaque sorte de requête (conversation, conversation en flux, embeddings, transcription) traverse la passerelle jusqu'au faux modèle, et sa réponse revient ; la passerelle appelle le modèle avec sa propre clé |
-| [`tests/test_garde.py`](tests/test_garde.py) | Les refus de la garde : un paramètre qui changerait de modèle ou de fournisseur, et un fichier audio dont la durée est illisible. La requête refusée ne part pas au modèle, et le message d'erreur est le texte du refus |
+| [`tests/test_garde.py`](tests/test_garde.py) | Les refus de la garde : un paramètre qui changerait de modèle ou de fournisseur, et un fichier audio dont la durée est illisible. La requête refusée ne part pas au modèle, et le message d'erreur est le texte du refus. Le plafond de sortie : une requête qui demande plus que la sortie maximale du modèle y est ramenée, par les trois API de conversation |
 | [`tests/test_voisins.py`](tests/test_voisins.py) | Les outils du banc : le faux service de quotas répond et note ses appels, un voisin arrêté revient au test suivant, une consigne mal orthographiée est refusée, le courtier rend les messages publiés |
 
 ## Ajouter les tests d'un module

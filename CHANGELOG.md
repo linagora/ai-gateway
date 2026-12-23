@@ -11,8 +11,9 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 - Models: `qwen3.8` and `qwen3-embedding-8b`, at the N3 Confidential level, move from OVHcloud to Scaleway under the same
   names. `qwen3.8` now costs €0.60 / €3.30 per million tokens (€0.12 for cached input), and its answers are limited to
-  32,768 tokens: a request that asks for more is refused. `qwen3-embedding-8b` keeps its price and returns equivalent
-  vectors.
+  32,768 tokens. `qwen3-embedding-8b` keeps its price and returns equivalent vectors.
+- Models: a request that asks a Scaleway chat model for more output than it allows (`max_tokens`) gets the model's limit,
+  instead of Scaleway's refusal (HTTP 400). OpenCode configurations made while OVHcloud served `qwen3.8` keep working.
 - Models: `mistral-small-3.2` moves to the N3 level, served by Scaleway in France; it no longer had an EU endpoint on
   OpenRouter.
 - Models: `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway` and `mistral-small-3.2-scaleway` leave the catalogue. Keys that
