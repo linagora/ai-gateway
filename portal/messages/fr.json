@@ -396,7 +396,7 @@
           "Informations classifiées de l'État (Diffusion Restreinte et au-delà)",
           "Données qu'un contrat interdit de confier à un tiers"
         ],
-        "garanties": "Modèles hébergés en France chez OVHcloud et Scaleway, sous contrat de sous-traitance ; à terme, chez LINAGORA ou un hébergeur souverain."
+        "garanties": "Modèles hébergés en France chez Scaleway, sous contrat de sous-traitance ; à terme, chez LINAGORA ou un hébergeur souverain."
       },
       "EXP": {
         "definition": "Modèles récents en bêta, à essayer avec des données publiques uniquement.",
