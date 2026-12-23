@@ -287,9 +287,12 @@ for i in sorted(entrees, key=lambda i: date(i.findtext("pubDate")), reverse=True
 ```
 Une fin de vie y paraît sous « Deprecation » ou « … is now deprecated », mais le flux ne les annonce pas toutes : au 2026-11-21, ni celle de `holo2-30b-a3b` (dépréciation le 9 juillet 2026, fin de vie le 9 août) ni celle de `glm-5.2` (16 octobre, 16 novembre) n'y figurent. Le tableau « End of Life (EOL) models » de la page « Supported models » de Scaleway fait foi : date de dépréciation, date de fin de vie (« EOL date ») et modèle qui reçoit ensuite les requêtes. 🧑 L'administrateur le relit chaque semaine, depuis le poste, par la source de la page, publique sur GitHub :
 ```bash
-curl -s https://raw.githubusercontent.com/scaleway/docs-content/main/pages/generative-apis/reference-content/supported-models.mdx | \
-  awk '/End of Life/ && !fin {f = 1} f && /^\|/ {print; t = 1; next} t {f = 0; fin = 1}' | grep -v '^|[-|: ]*$'
+page=$(curl -fsS https://raw.githubusercontent.com/scaleway/docs-content/main/pages/generative-apis/model-capabilities/supported-models.mdx)
+awk '/End of Life/ && !fin {f = 1} f && /^\|/ {print; t = 1; next} t {f = 0; fin = 1}' <<< "$page" | grep -v '^|[-|: ]*$'
+grep -o 'This model replaces [^ ]*' <<< "$page"
 ```
+Une erreur 404 de `curl` : Scaleway a déplacé la page, comme le 2026-12-01 ; la retrouver dans le dépôt `scaleway/docs-content` et corriger l'adresse ici. La dernière commande donne les versions remplacées sans dépréciation, absentes du tableau : le 2026-12-22, `deepseek-v4.1-flash-1214` a pris la place de `deepseek-v4.1-flash-1017`, dont le nom reste servi par la nouvelle version. La fiche du modèle se corrige aussitôt, et sa déclaration suit le nom de la version servie.
+
 Scaleway promet un préavis de trois mois pour un modèle Active et d'un mois pour un modèle en Preview : un relevé par semaine laisse au moins trois semaines. Exemple : `gemma-3-27b-it`, déprécié le 1er juillet 2026, a pris fin le 1er août ; ses requêtes vont depuis à `gemma-4-26b-a4b-it`. Après la fin de vie, la passerelle servirait donc un autre modèle sous le même nom, ou des erreurs pour un modèle sans successeur : d'où le retrait la veille.
 
 **Fin de service d'un modèle annoncée par Scaleway**, même avec moins d'un mois de préavis. La date qui compte est la fin de vie (« EOL date ») : le modèle est retiré la veille.
