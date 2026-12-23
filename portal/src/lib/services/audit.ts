@@ -5,6 +5,7 @@ import type { Db } from "@/lib/db";
 /**
  * Actions inscrites au journal d'audit (F-52) : décisions sur les demandes, actions sur les clés et sur les équipes,
  * changements du registre des intégrations (spécification #71) et publication des nouveautés (spécification #124).
+ * KEY_LEVEL_CHANGED vient d'infra/scripts/convertir-cles-experimentales.mjs, qui l'écrit dans la base.
  */
 export type AuditAction =
   | "REQUEST_CREATED"
@@ -23,6 +24,7 @@ export type AuditAction =
   | "KEY_REVOKED"
   | "KEY_BLOCKED"
   | "KEY_UNBLOCKED"
+  | "KEY_LEVEL_CHANGED"
   | "REQUEST_EXPIRED"
   | "KEY_EXPIRED"
   | "TEAM_CREATED"

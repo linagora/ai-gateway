@@ -44,9 +44,11 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test
-      - name: Scripts Python de l'infrastructure (syntaxe)
+      - name: Scripts de l'infrastructure (syntaxe)
         working-directory: infra
-        run: python3 -m py_compile scripts/*.py litellm/*.py banc/support/*.py banc/tests/*.py
+        run: |
+          python3 -m py_compile scripts/*.py litellm/*.py banc/support/*.py banc/tests/*.py
+          node --check scripts/convertir-cles-experimentales.mjs
 
   # Services contre la base portal_test et le LiteLLM de dev.
   integration:
