@@ -7,6 +7,24 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Models: `qwen3.8` and `qwen3-embedding-8b`, at the N3 Confidential level, move from OVHcloud to Scaleway under the same
+  names. `qwen3.8` now costs €0.60 / €3.30 per million tokens (€0.12 for cached input), and its answers are limited to
+  32,768 tokens: a request that asks for more is refused. `qwen3-embedding-8b` keeps its price and returns equivalent
+  vectors.
+- Models: `mistral-small-3.2` moves to the N3 level, served by Scaleway in France; it no longer had an EU endpoint on
+  OpenRouter.
+- Models: `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway` and `mistral-small-3.2-scaleway` leave the catalogue. Keys that
+  list them can still call them.
+- Operations: `declare-modeles-directs.py` updates the whole declaration of a model, prices included. A model still
+  declared by the OpenRouter allowlist under the same name is reported and left as it is.
+
+### Removed
+
+- Models: `bge-m3` and `bge-multilingual-gemma2`, replaced by `qwen3-embedding-8b`. OVHcloud no longer serves any model.
+- Operations: `mesurer-vecteurs.py`, which compared the embeddings of OVHcloud and Scaleway.
+
 ### Fixed
 
 - The OpenRouter sync reports a model that OpenRouter no longer publishes (HTTP 404) and carries on with the others,

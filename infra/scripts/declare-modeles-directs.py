@@ -1,11 +1,11 @@
-"""Déclare dans LiteLLM les modèles hors de la liste blanche OpenRouter : Qwen3.8 et trois modèles d'embeddings
-(OVHcloud, N3, ticket #125), JEV (Typesafe, niveau Expérimental, par l'API System One d'OpenRouter, ticket #104),
-Nox-4B (N3, même API que JEV, sur une carte GPU de LINAGORA), d3-ultra (vLLM Semantic Router, niveau Expérimental,
-même API que JEV, par l'accès gratuit de decision.vllm-sr.ai) et les modèles de Scaleway (N3 depuis la fin de l'essai,
-spécification #204).
-Idempotent : un modèle absent est déclaré ; un modèle présent reçoit les informations ci-dessous (toutes, pour ne
-rien réécrire de ce que LiteLLM dérive lui-même), sa route, son adresse et sa clé (des références à l'environnement),
-et les paramètres qu'il écarte ; ses tarifs restent inchangés.
+"""Déclare dans LiteLLM les modèles hors de la liste blanche OpenRouter : JEV (Typesafe, niveau Expérimental, par l'API
+System One d'OpenRouter, ticket #104), Nox-4B (N3, même API que JEV, sur une carte GPU de LINAGORA), d3-ultra (vLLM
+Semantic Router, niveau Expérimental, même API que JEV, par l'accès gratuit de decision.vllm-sr.ai) et les modèles de
+Scaleway (N3, spécification #204).
+Idempotent : un modèle absent est déclaré ; un modèle présent reçoit sa déclaration ci-dessous, tarifs compris. LiteLLM la
+fusionne avec celle qu'il a : un champ absent d'ici y garde sa valeur. C'est pourquoi un modèle déclaré par la liste
+blanche OpenRouter sous un nom d'ici est laissé en l'état et signalé (code de sortie 1) : mis à jour, il garderait les
+préférences de fournisseur d'OpenRouter. Il se supprime d'abord, par sync-openrouter.py --supprimer-hors-liste.
 
   cd /opt/linagora-ia && docker compose exec -T litellm python3 - < scripts/declare-modeles-directs.py
 
@@ -26,45 +26,12 @@ application IAM, limitée aux Generative APIs de ce projet, sont dans .env (SCAL
 """
 import json
 import os
+import sys
 import urllib.request
 
 PROXY = "http://localhost:4000/admin"
 TAUX_USD_EUR = 0.87974  # BCE, 2026-09-24 (même taux que la liste blanche OpenRouter)
-
-
-def modele_embeddings(nom, nom_ovh, editeur, prix_eur_par_million, contexte, taille):
-    """Modèle d'embeddings d'OVH AI Endpoints, joint avec l'adresse et la clé de Qwen3.8, facturé à l'entrée seule."""
-    prix = f"{prix_eur_par_million:.2f}".replace(".", ",")
-    return {
-        "model_name": nom,
-        "litellm_params": {
-            # Route compatible OpenAI de vLLM : dans LiteLLM 1.102.1, la seule qui transmet encoding_format (envoyé par
-            # défaut par les SDK OpenAI, en base64) et dimensions. Le fournisseur ovhcloud de LiteLLM refuse tout
-            # paramètre des embeddings ; la route openai/ refuse dimensions (vérifié le 2026-10-04, spécification #123).
-            "model": f"hosted_vllm/{nom_ovh}",
-            "api_base": "os.environ/OVH_QWEN_API_BASE",
-            "api_key": "os.environ/OVH_QWEN_API_KEY",
-            "input_cost_per_token": float(f"{prix_eur_par_million / 1e6:.6g}"),
-            "output_cost_per_token": 0.0,  # un modèle d'embeddings ne produit pas de jetons de sortie
-        },
-        "model_info": {
-            "source": "ovhcloud",
-            "fournisseur": "OVHcloud",
-            "editeur": editeur,
-            "capacites": [],
-            "hebergeurs": ["OVHcloud"],
-            "zone": "UE",
-            "data_level": "N3",
-            "hosting": "INTERNE_OVH",
-            "pricing_currency": "EUR",
-            "fx_rate_usd_eur": TAUX_USD_EUR,
-            "pricing_source": f"Tarif public OVH AI Endpoints : {prix} € HT par million de jetons d'entrée, retenu par Linagora le 2026-10-04",
-            "max_input_tokens": contexte,  # publié par OVH (/v1/models, context_length)
-            "type_api": "embeddings",  # lu par le portail : appelé par /v1/embeddings, et non par la conversation
-            "output_vector_size": taille,  # champ standard de LiteLLM pour la taille des vecteurs, lu par le portail
-            "mode": "embedding",  # pour que les contrôles de santé de LiteLLM l'interrogent par /embeddings
-        },
-    }
+SOURCE_OPENROUTER = "liste-blanche-openrouter"  # model_info.source des modèles gérés par sync-openrouter.py
 
 
 # Paramètres d'échantillonnage hors OpenAI : la route scaleway/ de LiteLLM 1.102.1 les passe tels quels au client OpenAI,
@@ -166,9 +133,11 @@ def modele_embeddings_scaleway(nom, nom_scaleway, editeur, *, prix_entree, conte
     return {
         "model_name": nom,
         "litellm_params": {
-            # Route compatible OpenAI de vLLM, comme pour les embeddings d'OVH : la route scaleway/ de LiteLLM 1.102.1
-            # ne fait pas d'embeddings (« Unmapped LLM provider »). Scaleway rend le format demandé, base64 des SDK
-            # OpenAI compris : aucun format n'est imposé, et la garde n'a rien à convertir (vérifié le 2026-11-21).
+            # Route compatible OpenAI de vLLM : dans LiteLLM 1.102.1, elle transmet encoding_format (envoyé par défaut par
+            # les SDK OpenAI, en base64) et dimensions ; la route openai/ refuse dimensions (vérifié le 2026-10-04,
+            # spécification #123), la route scaleway/ ne fait pas d'embeddings (« Unmapped LLM provider »). Scaleway rend le
+            # format demandé, base64 compris : aucun format n'est imposé, et la garde n'a rien à convertir (vérifié le
+            # 2026-11-21).
             "model": f"hosted_vllm/{nom_scaleway}",
             **ACCES_SCALEWAY,
             "input_cost_per_token": par_jeton(prix_entree),
@@ -244,44 +213,6 @@ def modele_ocr_scaleway(nom, nom_scaleway, editeur, *, prix_entree):
 
 
 MODELES = [
-    {
-        "model_name": "qwen3.8",
-        "litellm_params": {
-            # Fournisseur OVHcloud de LiteLLM, et non « openai/… » : avec cette route, LiteLLM traduit /v1/messages
-            # (format Anthropic, utilisé par des assistants de code) vers l'API Responses et y ajoute
-            # include: ["reasoning.encrypted_content"], que le serveur d'OVH refuse (2026-09-26).
-            "model": "ovhcloud/Qwen3.8-27B",
-            "api_base": "os.environ/OVH_QWEN_API_BASE",
-            "api_key": "os.environ/OVH_QWEN_API_KEY",
-            # Claude Code met son identifiant de session dans metadata.user_id ; LiteLLM en tire prompt_cache_key (1.102.1),
-            # que le serveur d'OVH refuse : « feature 'prompt_cache_key' is not currently supported » (ticket #159).
-            "additional_drop_params": ["prompt_cache_key"],
-            "input_cost_per_token": 0.0000004,  # 0,40 € HT par million de jetons (tarif public OVH, validé le 2026-09-24)
-            "output_cost_per_token": 0.0000027,  # 2,70 € HT
-        },
-        "model_info": {
-            "source": "ovhcloud",
-            "fournisseur": "OVHcloud",
-            "editeur": "Alibaba (Qwen)",
-            "capacites": ["images", "raisonnement"],  # vérifié par appel le 2026-09-25
-            "hebergeurs": ["OVHcloud"],
-            "zone": "UE",
-            "data_level": "N3",
-            "hosting": "INTERNE_OVH",
-            "pricing_currency": "EUR",
-            # Taux interne, comme pour les autres modèles : le portail convertit le prix en dollars pour OpenCode.
-            "fx_rate_usd_eur": TAUX_USD_EUR,
-            "pricing_source": "Tarif public OVH AI Endpoints : 0,40 € / 2,70 € HT par million de jetons (entrée / sortie), validé par Linagora le 2026-09-24",
-            "max_input_tokens": 262144,
-            "max_output_tokens": 262144,
-            # Contenus acceptés et produits, lus par le portail pour la configuration d'OpenCode.
-            "contenus_entree": ["text", "image"],
-            "contenus_sortie": ["text"],
-            # Le gabarit de Qwen n'accepte de message système qu'en tête : la garde (litellm/garde.py) rattache ceux du
-            # milieu de la conversation, qu'envoie Claude Code, au message de l'utilisateur qui les précède (ticket #159).
-            "systeme_en_tete": True,
-        },
-    },
     {
         "model_name": "jev-latest",
         "litellm_params": {
@@ -375,24 +306,25 @@ MODELES = [
             "contenus_sortie": ["text"],
         },
     },
-    modele_embeddings("bge-m3", "bge-m3", "BAAI", 0.01, 8192, 1024),
-    modele_embeddings("bge-multilingual-gemma2", "bge-multilingual-gemma2", "BAAI", 0.01, 8192, 3584),
-    modele_embeddings("qwen3-embedding-8b", "Qwen3-Embedding-8B", "Alibaba (Qwen)", 0.10, 32768, 4096),
     # --- Scaleway (appels directs du 2026-11-21, tickets #206, #207, #208 et #216) ---
     # Contexte : d'après le refus d'une entrée plus longue ; sortie maximale : « max_completion_tokens is limited to … » ;
     # efforts : ceux que publie Scaleway (« Supported reasoning efforts »), l'effort par défaut quand une requête sans effort
     # se comporte comme l'un d'eux. Les modèles de conversation appellent tous des outils (tool_choice auto, required et
     # nommé, résultat renvoyé, flux). Les paramètres que la documentation dit non pris en charge (frequency_penalty, n,
     # top_logprobs, user) passent, comme prompt_cache_key.
-    modele_conversation_scaleway(
-        "qwen3.8-scaleway", "qwen3.8-27b", "Alibaba (Qwen)", prix_entree=0.60, prix_sortie=3.30, prix_cache=0.12,
+    #
+    # Trois modèles portent aussi le nom de leur essai, <nom>-scaleway : les clés émises pendant l'essai le listent. Ces
+    # doubles ne sont plus au catalogue depuis la bascule du 2027-01-05 (ticket #223) ; chacun se retire d'ici, puis de
+    # LiteLLM, quand plus aucune clé active ne le liste (décision de l'utilisateur du 2026-12-15).
+    *(modele_conversation_scaleway(
+        nom, "qwen3.8-27b", "Alibaba (Qwen)", prix_entree=0.60, prix_sortie=3.30, prix_cache=0.12,
         # Contexte de 262 144 jetons (« 256k » publiés).
         contexte=262144, sortie_max=32768, capacites=["images", "raisonnement"],
         # minimal et high passent aussi, avec les jetons d'entrée de low et de xhigh. Une requête sans effort compte ceux
         # de medium.
         efforts_raisonnement=["none", "low", "medium", "xhigh"], effort_par_defaut="medium",
         parametres_ecartes=PARAMETRES_REFUSES_DECODAGE_SPECULATIF,
-    ),
+    ) for nom in ("qwen3.8", "qwen3.8-scaleway")),
     modele_conversation_scaleway(
         "gpt-oss-120b", "gpt-oss-120b", "OpenAI", prix_entree=0.15, prix_sortie=0.60, contexte=131072, sortie_max=32768,
         # Une image est ignorée, sans refus. none, minimal, xhigh et max refusés.
@@ -424,13 +356,14 @@ MODELES = [
         # « System message must be at the beginning. », même juste après la question.
         systeme_en_tete=True,
     ),
-    # Modèles que la passerelle sert aussi par OpenRouter : suffixe -scaleway, versions OpenRouter inchangées.
-    modele_conversation_scaleway(
-        "mistral-small-3.2-scaleway", "mistral-small-3.2-24b-instruct-2506", "Mistral AI", prix_entree=0.15, prix_sortie=0.35,
+    # Nom repris à la version d'OpenRouter, sans point d'accès en UE depuis le 2026-11-17 et retirée de la liste blanche.
+    *(modele_conversation_scaleway(
+        nom, "mistral-small-3.2-24b-instruct-2506", "Mistral AI", prix_entree=0.15, prix_sortie=0.35,
         contexte=131072, sortie_max=32768, capacites=["images"],
         # « Unexpected role 'system' after role 'assistant' » ; un système juste après la question passe.
         systeme_en_tete=True,
-    ),
+    ) for nom in ("mistral-small-3.2", "mistral-small-3.2-scaleway")),
+    # Modèles que la passerelle sert aussi par OpenRouter : suffixe -scaleway, versions OpenRouter inchangées.
     modele_conversation_scaleway(
         "mistral-medium-3.5-scaleway", "mistral-medium-3.5-128b", "Mistral AI", prix_entree=1.50, prix_sortie=7.50,
         # Contexte limité à 180 000 jetons pendant la Preview.
@@ -463,8 +396,8 @@ MODELES = [
     ),
     # Base64 et nombres rendus comme demandé ; taille réglable de 32 à 4 096 (dimensions). Contexte de 40 960 jetons par
     # texte (32k publiés), refus au-delà.
-    modele_embeddings_scaleway("qwen3-embedding-8b-scaleway", "qwen3-embedding-8b", "Alibaba (Qwen)", prix_entree=0.10,
-                               contexte=40960, taille=4096),
+    *(modele_embeddings_scaleway(nom, "qwen3-embedding-8b", "Alibaba (Qwen)", prix_entree=0.10, contexte=40960, taille=4096)
+      for nom in ("qwen3-embedding-8b", "qwen3-embedding-8b-scaleway")),
     # Transcription (ticket #216) : Scaleway accepte WAV, FLAC, OGG Opus, MP3, M4A et WebM ; la garde ne laisse
     # passer que les formats dont LiteLLM lit la durée (en production : ni M4A, ni MP4, ni WebM). Réponse en text, json ou
     # verbose_json (langue, segments, mots horodatés ; text rend aussi du JSON), srt refusé ; durée comptée par Scaleway en
@@ -487,14 +420,17 @@ def http(methode, chemin, corps=None):
 
 
 existants = {m["model_name"]: m for m in http("GET", "/model/info")["data"]}
+a_supprimer = []
 for modele in MODELES:
-    nom = modele["model_name"]
-    if nom in existants:
-        # PATCH : LiteLLM fusionne ; parmi les paramètres d'appel, la route, l'adresse, la clé et les paramètres écartés
-        # changent, pas les tarifs.
-        acces = {k: v for k, v in modele["litellm_params"].items() if k in ("model", "api_base", "api_key", "additional_drop_params")}
-        http("PATCH", f"/model/{existants[nom]['model_info']['id']}/update", {"model_info": modele["model_info"], "litellm_params": acces})
-        print(f"• {nom} : informations complétées, route {acces['model']}")
-    else:
+    nom, route = modele["model_name"], modele["litellm_params"]["model"]
+    if nom not in existants:
         http("POST", "/model/new", modele)
-        print(f"• {nom} : déclaré")
+        print(f"• {nom} : déclaré, route {route}")
+    elif existants[nom]["model_info"].get("source") == SOURCE_OPENROUTER:
+        a_supprimer.append(nom)
+        print(f"✘ {nom} : déclaré par la liste blanche OpenRouter, laissé en l'état ; à supprimer d'abord (sync-openrouter.py --supprimer-hors-liste)")
+    else:
+        # LiteLLM fusionne : seuls les champs de la déclaration changent.
+        http("PATCH", f"/model/{existants[nom]['model_info']['id']}/update", modele)
+        print(f"• {nom} : mis à jour, route {route}")
+sys.exit(1 if a_supprimer else 0)

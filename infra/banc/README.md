@@ -57,8 +57,8 @@ Différent, et pourquoi :
   pas d'Internet ;
 - Caddy n'est pas dans le chemin : les tests parlent à LiteLLM directement, sous `/admin`. Ce que Caddy refuse ou limite (taille
   des fichiers audio, routes d'administration) ne se teste pas ici ;
-- les modèles sont déclarés par une route `openai/` vers le faux modèle ; ceux de la production passent par la route de leur
-  fournisseur (`scaleway/`, `ovhcloud/`, `hosted_vllm/`, `openrouter/`).
+- les modèles sont déclarés par une route `openai/` vers le faux modèle, comme ceux d'OpenRouter en production ; ceux de
+  Scaleway y passent par les routes `scaleway/` et `hosted_vllm/`.
 
 ## Ce que les tests couvrent
 
