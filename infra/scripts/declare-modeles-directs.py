@@ -315,9 +315,10 @@ MODELES = [
     # nommé, résultat renvoyé, flux). Les paramètres que la documentation dit non pris en charge (frequency_penalty, n,
     # top_logprobs, user) passent, comme prompt_cache_key.
     #
-    # Trois modèles portent aussi le nom de leur essai, <nom>-scaleway : les clés émises pendant l'essai le listent. Ces
-    # doubles ne sont plus au catalogue depuis la bascule du 2027-01-05 (ticket #223) ; chacun se retire d'ici, puis de
-    # LiteLLM, quand plus aucune clé active ne le liste (décision de l'utilisateur du 2026-12-15).
+    # Quatre modèles portent aussi un ancien nom, que listent des clés déjà émises : trois celui de leur essai,
+    # <nom>-scaleway, et DeepSeek V4.1 Flash celui de sa version 1017. Ces doubles ne sont plus au catalogue depuis la
+    # bascule du 2027-01-05 (ticket #223) ; chacun se retire d'ici, puis de LiteLLM, quand plus aucune clé active ne le liste
+    # (décisions de l'utilisateur du 2026-12-15 et du 2026-12-23).
     *(modele_conversation_scaleway(
         nom, "qwen3.8-27b", "Alibaba (Qwen)", prix_entree=0.60, prix_sortie=3.30, prix_cache=0.12,
         # Contexte de 262 144 jetons (« 256k » publiés).
@@ -387,15 +388,16 @@ MODELES = [
         efforts_raisonnement=["none", "low", "high", "max"], effort_par_defaut="high",
         parametres_ecartes=PARAMETRES_REFUSES_DECODAGE_SPECULATIF,
     ),
-    modele_conversation_scaleway(
-        "deepseek-v4.1-flash-1017-scaleway", "deepseek-v4.1-flash-1017", "DeepSeek", prix_entree=0.60, prix_sortie=1.80,
-        prix_cache=0.12,
-        # Sortie bornée à 32 768 jetons (131K publiés).
+    # La 1214 remplace la 1017 chez Scaleway, au même prix : les requêtes au nom de la 1017 y sont redirigées, sans date de
+    # fin annoncée (documentation du 2026-12-22). Les deux noms de la passerelle appellent donc la 1214 (appels directs du
+    # 2026-12-23).
+    *(modele_conversation_scaleway(
+        nom, "deepseek-v4.1-flash-1214", "DeepSeek", prix_entree=0.60, prix_sortie=1.80, prix_cache=0.12,
         contexte=262144, sortie_max=32768, capacites=["images", "raisonnement"],
         # minimal et medium refusés : « reasoning_effort must be low, high, xhigh, max » ; xhigh passe.
         efforts_raisonnement=["none", "low", "high", "max"],
         parametres_ecartes=PARAMETRES_REFUSES_DECODAGE_SPECULATIF,
-    ),
+    ) for nom in ("deepseek-v4.1-flash-1214-scaleway", "deepseek-v4.1-flash-1017-scaleway")),
     # Base64 et nombres rendus comme demandé ; taille réglable de 32 à 4 096 (dimensions). Contexte de 40 960 jetons par
     # texte (32k publiés), refus au-delà.
     *(modele_embeddings_scaleway(nom, "qwen3-embedding-8b", "Alibaba (Qwen)", prix_entree=0.10, contexte=40960, taille=4096)

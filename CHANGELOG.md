@@ -16,8 +16,10 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
   instead of Scaleway's refusal (HTTP 400). OpenCode configurations made while OVHcloud served `qwen3.8` keep working.
 - Models: `mistral-small-3.2` moves to the N3 level, served by Scaleway in France; it no longer had an EU endpoint on
   OpenRouter.
-- Models: `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway` and `mistral-small-3.2-scaleway` leave the catalogue. Keys that
-  list them can still call them.
+- Models: DeepSeek V4.1 Flash at Scaleway takes the name of the version it serves, `deepseek-v4.1-flash-1214-scaleway`, at
+  the same price: Scaleway has replaced version 1017 with 1214.
+- Models: `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway`, `mistral-small-3.2-scaleway` and
+  `deepseek-v4.1-flash-1017-scaleway` leave the catalogue. Keys that list them can still call them.
 - Operations: `declare-modeles-directs.py` updates the whole declaration of a model, prices included. A model still
   declared by the OpenRouter allowlist under the same name is reported and left as it is.
 
