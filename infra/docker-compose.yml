@@ -94,6 +94,8 @@ services:
       # config.yaml, garde.py (chargée depuis le dossier de la configuration), liste blanche OpenRouter et fichiers de
       # la recette (recette/, lus par scripts/smoke-test.py, qui s'exécute dans ce conteneur)
       - ./litellm:/app/passerelle:ro
+    # Sans accès brut au réseau : LiteLLM, le service le plus exposé, ne peut pas écouter les échanges de ses voisins.
+    cap_drop: [NET_RAW]
     depends_on:
       postgres:
         condition: service_healthy
