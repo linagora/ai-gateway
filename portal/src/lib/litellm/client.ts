@@ -390,6 +390,7 @@ const keyInfoSchema = z.object({
     budget_reset_at: z.string().nullish(),
     expires: z.string().nullish(),
     blocked: z.boolean().nullish(),
+    status: z.string().nullish(),
   }),
 });
 
@@ -568,6 +569,8 @@ export function createLiteLLMClient(config: LiteLLMConfig): LiteLLMClient {
       if (status === 404) return null;
       if (status !== 200) fail("GET", path, status, data);
       const { info } = keyInfoSchema.parse(data);
+      // Une clé supprimée : 404 dans LiteLLM 1.102.1 ; la 1.108.35 en garde une copie, qu'elle rend au statut « deleted ».
+      if (info.status === "deleted") return null;
       return {
         spend: info.spend ?? 0,
         maxBudget: info.max_budget ?? null,
