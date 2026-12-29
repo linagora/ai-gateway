@@ -80,8 +80,8 @@ npm run test:e2e       # end-to-end journeys (Playwright), emails checked in Mai
   ```
 
   [`infra/banc/README.md`](infra/banc/README.md) (in French) explains how to add the tests of a module.
-- **Superset access.** The signed identity that Superset checks is tested from `infra/`, with the PyJWT version of the
-  Superset image. The CI runs these tests too.
+- **Superset access.** The signed identity that Superset checks, and the networks that keep other services away from it,
+  are tested from `infra/`, with Docker Compose and the PyJWT version of the Superset image. The CI runs these tests too.
 
   ```bash
   cd infra

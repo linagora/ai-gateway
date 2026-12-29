@@ -49,7 +49,7 @@ jobs:
         run: |
           python3 -m py_compile scripts/*.py litellm/*.py superset/*.py banc/support/*.py banc/tests/*.py
           node --check scripts/convertir-cles-experimentales.mjs
-      - name: Accès à Superset (identité signée)
+      - name: Accès à Superset (identité signée, réseaux)
         working-directory: infra
         run: |
           python3 -m venv "$RUNNER_TEMP/superset"
