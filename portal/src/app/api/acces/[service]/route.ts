@@ -24,6 +24,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/acces/[s
     portalOrigin: new URL(process.env.AUTH_URL ?? request.nextUrl.origin).origin,
     originalUri: request.headers.get("x-forwarded-uri"),
     reportingUidsSetting: process.env.PORTAL_REPORTING_UIDS,
+    identitySecret: process.env.PORTAL_IDENTITY_SECRET,
   });
   const noStore = { "Cache-Control": "no-store" };
   switch (decision.kind) {

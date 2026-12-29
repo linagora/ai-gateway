@@ -125,8 +125,11 @@ services:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
       SUPERSET_DATABASE_URI: postgresql+psycopg2://superset:${SUPERSET_DB_PASSWORD}@postgres:5432/superset
       REDIS_HOST: redis
+      # Vérifie l'identité que signe le portail (superset/identite_portail.py).
+      PORTAL_IDENTITY_SECRET: ${PORTAL_IDENTITY_SECRET}
     volumes:
       - ./superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - ./superset/identite_portail.py:/app/pythonpath/identite_portail.py:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -155,6 +158,8 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
       PORTAL_ADMIN_UIDS: ${PORTAL_ADMIN_UIDS}
       PORTAL_REPORTING_UIDS: ${PORTAL_REPORTING_UIDS:-}
+      # Signe l'identité transmise à Superset.
+      PORTAL_IDENTITY_SECRET: ${PORTAL_IDENTITY_SECRET}
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT}
       SMTP_USER: ${SMTP_USER}

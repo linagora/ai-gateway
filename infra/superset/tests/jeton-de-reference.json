@@ -1,0 +1,11 @@
+{
+  "secret": "secret-de-reference-des-tests-sans-aucune-valeur",
+  "signeLe": "2027-01-04T08:30:00+00:00",
+  "identite": {
+    "uid": "hlefevre",
+    "role": "reader",
+    "email": "hlefevre@example.org",
+    "name": "Hélène Lefèvre"
+  },
+  "jeton": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJwb3J0YWlsIiwiYXVkIjoic3VwZXJzZXQiLCJzdWIiOiJobGVmZXZyZSIsInJvbGUiOiJyZWFkZXIiLCJlbWFpbCI6ImhsZWZldnJlQGV4YW1wbGUub3JnIiwibmFtZSI6IkjDqWzDqG5lIExlZsOodnJlIiwiaWF0IjoxNzk5MDUxNDAwLCJleHAiOjE3OTkwNTE1MjB9.nH0SvHHVAJAM6Rge_Y0tJJGHmUyFdntid37T9FaNHe8"
+}

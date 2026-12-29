@@ -2,13 +2,13 @@
 
 Authentification par le point de contrôle du portail : Caddy n'envoie une requête vers /stats
 qu'après accord du portail (forward_auth), qui vérifie la session SSO et les listes d'uid
-(PORTAL_ADMIN_UIDS, PORTAL_REPORTING_UIDS) puis transmet l'identité par les en-têtes X-Portal-User,
-X-Portal-Role (admin | reader), X-Portal-Email et X-Portal-Name (encodé). Superset n'est joignable
-que par Caddy, qui supprime ces en-têtes s'ils viennent du client. Pas de client OIDC pour Superset.
+(PORTAL_ADMIN_UIDS, PORTAL_REPORTING_UIDS) puis transmet l'identité (uid, rôle admin ou reader, adresse,
+nom) dans un jeton signé. Superset refuse toute requête sans ce jeton (identite_portail.py) : le joindre
+sur le réseau interne ne suffit pas pour y entrer. Pas de client OIDC pour Superset.
 """
 import os
-from urllib.parse import unquote
 
+import identite_portail
 from flask import request
 from flask_appbuilder.security.manager import AUTH_REMOTE_USER
 from flask_login import current_user, logout_user
@@ -42,8 +42,13 @@ RATELIMIT_STORAGE_URI = f"redis://{REDIS_HOST}:6379/2"
 
 # --- Identité transmise par le portail ---------------------------------------
 AUTH_TYPE = AUTH_REMOTE_USER
-AUTH_REMOTE_USER_ENV_VAR = "HTTP_X_PORTAL_USER"  # en-tête X-Portal-User (uid LDAP)
+AUTH_REMOTE_USER_ENV_VAR = identite_portail.UTILISATEUR  # uid LDAP, posé une fois la signature vérifiée
 READER_ROLE = "Lecteur reporting"  # créé par superset/init-reporting.py
+# Seul chemin ouvert sans identité : le contrôle de santé du conteneur, qui répond « OK ».
+CHEMIN_DE_SANTE = f"{os.environ.get('SUPERSET_APP_ROOT', '')}/health"
+ADDITIONAL_MIDDLEWARE = [
+    lambda application: identite_portail.IdentiteSignee(application, os.environ["PORTAL_IDENTITY_SECRET"], {CHEMIN_DE_SANTE}),
+]
 
 
 class PortalSecurityManager(SupersetSecurityManager):
@@ -54,11 +59,12 @@ class PortalSecurityManager(SupersetSecurityManager):
     register_superset_auth_view = False
 
     def auth_user_remote_user(self, username):
-        role = self.find_role("Admin" if request.headers.get("X-Portal-Role") == "admin" else READER_ROLE)
+        identite = request.environ[identite_portail.IDENTITE]
+        role = self.find_role("Admin" if identite["role"] == "admin" else READER_ROLE)
         if role is None:
             return None
-        first_name, _, last_name = (unquote(request.headers.get("X-Portal-Name", "")) or username).partition(" ")
-        email = request.headers.get("X-Portal-Email") or f"{username}@invalid"
+        first_name, _, last_name = (identite.get("name") or username).partition(" ")
+        email = identite.get("email") or f"{username}@invalid"
         user = self.find_user(username=username)
         if user is None:
             user = self.add_user(username=username, first_name=first_name, last_name=last_name or "-", email=email, role=role)
@@ -81,11 +87,7 @@ def FLASK_APP_MUTATOR(app):  # noqa: N802 (nom imposé par Superset)
     @app.before_request
     def follow_portal_identity():
         # Une session Superset ouverte au nom d'un autre utilisateur que celui transmis est fermée.
-        # Une requête sans en-tête (lancée par le navigateur lui-même, comme le script du service
-        # worker, hors du point de contrôle) ne ferme rien : derrière Caddy, toute requête vers /stats
-        # porte l'identité transmise par le portail.
-        utilisateur = request.headers.get("X-Portal-User")
-        if utilisateur and current_user.is_authenticated and current_user.username != utilisateur:
+        if current_user.is_authenticated and current_user.username != request.environ.get(identite_portail.UTILISATEUR):
             logout_user()
 
 # Interface en français

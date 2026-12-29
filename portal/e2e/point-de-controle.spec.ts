@@ -1,8 +1,8 @@
-import { type Browser, type BrowserContext, expect, test } from "@playwright/test";
+import { type APIResponse, type Browser, type BrowserContext, expect, test } from "@playwright/test";
 
 /*
- * Point de contrôle de /admin et /stats : Caddy de dev (dev/Caddyfile, même fragment que la production)
- * → portail → service factice qui affiche l'identité reçue. Lecteur du reporting : PORTAL_REPORTING_UIDS=lecteur-e2e.
+ * Point de contrôle de /admin et /stats : Caddy de dev (dev/Caddyfile, même fragment que la production) → portail → service
+ * factice qui affiche l'identité reçue. Lecteur du reporting : PORTAL_REPORTING_UIDS=lecteur-e2e.
  */
 const gate = "http://localhost:54600";
 const suffix = Date.now().toString(36);
@@ -38,9 +38,17 @@ test.afterAll(async () => {
   await Promise.all(Object.values(sessions).map((s) => s?.close()));
 });
 
-test("un admin passe sur /admin, et le service reçoit son identité", async () => {
+/** Ce que le service a reçu, l'identité étant lue dans le jeton signé par le portail. */
+async function recu(response: APIResponse) {
+  const { service, identite } = (await response.json()) as { service: string; identite: string };
+  if (!identite) return { service };
+  const { sub, role, email, name } = JSON.parse(Buffer.from(identite.split(".")[1], "base64url").toString());
+  return { service, identite: { uid: sub, role, email, name } };
+}
+
+test("un admin passe sur /admin, sans que le service reçoive son identité", async () => {
   const response = await sessions.admin!.request.get(`${gate}/admin/ui/`, { maxRedirects: 0 });
-  expect(await response.text()).toBe("service=/admin/ui/ utilisateur=mmaudet role=admin email=mmaudet@linagora.com nom=Admin%20E2E");
+  expect(await recu(response)).toEqual({ service: "/admin/ui/" });
 });
 
 test("un salarié qui n'est pas admin est refusé sur /admin", async () => {
@@ -64,11 +72,12 @@ test("la page de refus s'affiche dans la langue de la requête : choix mémoris�
   });
 });
 
-test("une lectrice du reporting passe sur /stats en lecture, avec son nom encodé", async () => {
+test("une lectrice du reporting passe sur /stats en lecture : le service reçoit son identité signée", async () => {
   const response = await sessions.lectrice!.request.get(`${gate}/stats/superset/welcome/`, { maxRedirects: 0 });
-  expect(await response.text()).toBe(
-    "service=/stats/superset/welcome/ utilisateur=lecteur-e2e role=reader email=lecteur-e2e@example.org nom=H%C3%A9l%C3%A8ne%20Lecteur",
-  );
+  expect(await recu(response)).toEqual({
+    service: "/stats/superset/welcome/",
+    identite: { uid: "lecteur-e2e", role: "reader", email: "lecteur-e2e@example.org", name: "Hélène Lecteur" },
+  });
 });
 
 test("une lectrice du reporting est refusée sur /admin", async () => {
@@ -85,13 +94,10 @@ test("sans session, /stats renvoie vers la connexion du portail puis vers l'adre
 });
 
 test("un en-tête d'identité forgé par le client est ignoré", async () => {
-  const forged = { "X-Portal-User": "mmaudet", "X-Portal-Role": "admin" };
-  const anonyme = await sessions.anonyme!.request.get(`${gate}/admin/ui/`, { headers: forged, maxRedirects: 0 });
-  const salarieForge = await sessions.salarie!.request.get(`${gate}/admin/ui/`, { headers: forged, maxRedirects: 0 });
-  const adminForge = await sessions.admin!.request.get(`${gate}/admin/ui/`, { headers: { "X-Portal-User": "pirate" }, maxRedirects: 0 });
-  expect({ anonyme: anonyme.status(), salarie: salarieForge.status(), admin: await adminForge.text() }).toEqual({
-    anonyme: 302,
-    salarie: 403,
-    admin: "service=/admin/ui/ utilisateur=mmaudet role=admin email=mmaudet@linagora.com nom=Admin%20E2E",
-  });
+  const forge = { headers: { "X-Portal-Identity": "e30.e30.forge" }, maxRedirects: 0 };
+  const anonyme = await sessions.anonyme!.request.get(`${gate}/stats/`, forge);
+  const salarieForge = await sessions.salarie!.request.get(`${gate}/stats/`, forge);
+  expect({ anonyme: anonyme.status(), salarie: salarieForge.status() }).toEqual({ anonyme: 302, salarie: 403 });
+  expect((await recu(await sessions.admin!.request.get(`${gate}/stats/`, forge))).identite).toMatchObject({ uid: "mmaudet", role: "admin" });
+  expect(await recu(await sessions.admin!.request.get(`${gate}/admin/ui/`, forge))).not.toHaveProperty("identite");
 });
