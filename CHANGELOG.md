@@ -7,6 +7,15 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- LiteLLM 1.108.35, a long-term support release that fixes security flaws. The guard follows a function that LiteLLM
+  renamed, so streamed answers are still charged at the declared price; the test bench now checks it.
+  The portal still takes a deleted key as gone, although LiteLLM now returns it with a `deleted` status.
+  A key that has used up its budget still gets a 429, not the 422 that LiteLLM now returns by default.
+- `ai-api.linagora.com` opens only the model endpoints to the Internet, instead of everything under `/v1/`. Any other path
+  returns 404.
+
 ## [1.9.1] - 2026-12-23
 
 ### Fixed

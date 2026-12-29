@@ -109,21 +109,27 @@ def declaration_recherche(modele):
     return None
 
 
+# Fonction de LiteLLM qui décide si le coût renvoyé par le fournisseur est écarté : son nom dans la 1.108.35, puis dans la 1.102.1.
+DECISIONS_COUT_RENVOYE = ("reported_cost_is_priced_by_calculator", "_reported_cost_is_priced_by_calculator")
+
+
 def appliquer_tarif_declare_en_flux():
     """Coût des réponses en flux au tarif déclaré. LiteLLM décide de reprendre le coût renvoyé par le fournisseur dans
-    _reported_cost_is_priced_by_calculator, à côté de stream_chunk_builder : sinon, il calcule le coût comme hors flux."""
+    l'une de DECISIONS_COUT_RENVOYE, à côté de stream_chunk_builder : sinon, il calcule le coût comme hors flux."""
     module = sys.modules[litellm.stream_chunk_builder.__module__]
-    origine = getattr(module, "_reported_cost_is_priced_by_calculator", None)
-    if origine is None:
-        # Version de LiteLLM qui ne décide plus là : la garde reste active, et la recette en flux (smoke-test.py) le signale.
-        print("Garde de la passerelle LINAGORA : coût des réponses en flux non corrigé, _reported_cost_is_priced_by_calculator "
+    nom = next((n for n in DECISIONS_COUT_RENVOYE if hasattr(module, n)), None)
+    if nom is None:
+        # Version de LiteLLM qui ne décide plus là : la garde reste active, et le banc comme la recette en flux
+        # (smoke-test.py) échouent.
+        print(f"Garde de la passerelle LINAGORA : coût des réponses en flux non corrigé, {DECISIONS_COUT_RENVOYE[0]} "
               "introuvable dans cette version de LiteLLM.", file=sys.stderr, flush=True)
         return
+    origine = getattr(module, nom)
 
     def cout_au_tarif_declare(logging_obj):
         return origine(logging_obj) or (logging_obj is not None and use_custom_pricing_for_model(getattr(logging_obj, "litellm_params", None)))
 
-    module._reported_cost_is_priced_by_calculator = cout_au_tarif_declare
+    setattr(module, nom, cout_au_tarif_declare)
 
 
 appliquer_tarif_declare_en_flux()
