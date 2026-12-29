@@ -16,6 +16,7 @@ class _Conversation:
     texte: str = "Réponse du faux modèle."
     jetons_entree: int = 11
     jetons_sortie: int = 5
+    cout: float = None
 
 
 @dataclass
@@ -42,7 +43,8 @@ class FauxModele(ServeurFactice):
 
     # Un nom que la réponse ne connaît pas (une faute de frappe) est refusé par replace : TypeError, jamais ignoré.
     def programmer_conversation(self, **reponse):
-        """Ce que répondent les conversations : texte, jetons_entree et jetons_sortie (l'usage rendu)."""
+        """Ce que répondent les conversations : texte, jetons_entree et jetons_sortie (l'usage rendu), et cout, le coût que
+        le fournisseur annonce dans l'usage (usage.cost, comme OpenRouter) ; sans cout, il n'en annonce pas."""
         self._conversation = replace(self._conversation, **reponse)
 
     def programmer_embeddings(self, **reponse):
@@ -68,6 +70,8 @@ class FauxModele(ServeurFactice):
         reponse = self._conversation
         usage = {"prompt_tokens": reponse.jetons_entree, "completion_tokens": reponse.jetons_sortie,
                  "total_tokens": reponse.jetons_entree + reponse.jetons_sortie}
+        if reponse.cout is not None:
+            usage["cost"] = reponse.cout
         identifiant, cree = f"chatcmpl-banc-{len(self.appels)}", int(time.time())
 
         def morceau(delta, fin=None, **plus):
