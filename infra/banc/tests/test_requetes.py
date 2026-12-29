@@ -4,7 +4,7 @@ import hashlib
 import struct
 
 from support.audio import recette
-from support.banc import CLE_DU_FOURNISSEUR, EMBEDDINGS, CasBanc
+from support.banc import CLE_DU_FOURNISSEUR, CONVERSATION, EMBEDDINGS, CasBanc
 
 
 class TestRequetes(CasBanc):
@@ -39,6 +39,16 @@ class TestRequetes(CasBanc):
         self.assertEqual("".join(contenus), "Un deux trois")
         usage = next(e["usage"] for e in evenements[:-1] if e.get("usage"))
         self.assertEqual((usage["prompt_tokens"], usage["completion_tokens"]), (9, 3))
+
+    def test_une_cle_au_budget_epuise_est_refusee_en_429_sans_appeler_le_modele(self):
+        cle = self.banc.creer_cle("sk-banc-budget-epuise", "banc-budget", max_budget=1, spend=2)
+
+        reponse = self.passerelle.appeler("POST", "/v1/chat/completions", {
+            "model": CONVERSATION, "messages": [{"role": "user", "content": "Bonjour ?"}]}, cle=cle)
+
+        self.assertEqual(reponse.statut, 429, reponse.texte)
+        self.assertEqual(reponse.json()["error"]["type"], "budget_exceeded")
+        self.assertEqual(self.modele.appels, [], "la requête refusée est partie au modèle")
 
     def test_des_embeddings_rendent_les_vecteurs_du_modele(self):
         self.modele.programmer_embeddings(vecteurs=[[0.5, -0.25, 2.0], [1.0, 0.0, -1.5]], jetons_entree=6)
