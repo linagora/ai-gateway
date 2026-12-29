@@ -8,3 +8,6 @@ forward_auth {args[1]} {
 	uri /api/acces/{args[0]}
 	copy_headers X-Portal-Identity
 }
+# Le service ne reçoit pas les cookies du portail : avec le cookie de session d'un administrateur, un service compromis
+# agirait à sa place dans le portail et dans les autres services.
+request_header Cookie `(^|;\s*)(__Secure-|__Host-)?portal\.[^;]*` ""

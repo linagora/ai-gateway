@@ -30,10 +30,10 @@
 	}
 }
 
-# Service factice : renvoie l'identité signée transmise par le point de contrôle.
+# Service factice : renvoie ce qu'il reçoit du point de contrôle, l'identité signée et les cookies.
 :8081 {
 	header Content-Type application/json
-	respond `{"service": "{path}", "identite": "{header.X-Portal-Identity}"}`
+	respond `{"service": "{path}", "identite": "{header.X-Portal-Identity}", "cookies": "{header.Cookie}"}`
 }
 
 # Fournisseur factice de transcription, joint par le LiteLLM de dev sur http://caddy:8082/v1 : LiteLLM ne simule pas

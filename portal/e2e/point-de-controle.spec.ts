@@ -2,7 +2,7 @@ import { type APIResponse, type Browser, type BrowserContext, expect, test } fro
 
 /*
  * Point de contrôle de /admin et /stats : Caddy de dev (dev/Caddyfile, même fragment que la production) → portail → service
- * factice qui affiche l'identité reçue. Lecteur du reporting : PORTAL_REPORTING_UIDS=lecteur-e2e.
+ * factice qui affiche l'identité et les cookies reçus. Lecteur du reporting : PORTAL_REPORTING_UIDS=lecteur-e2e.
  */
 const gate = "http://localhost:54600";
 const suffix = Date.now().toString(36);
@@ -40,15 +40,15 @@ test.afterAll(async () => {
 
 /** Ce que le service a reçu, l'identité étant lue dans le jeton signé par le portail. */
 async function recu(response: APIResponse) {
-  const { service, identite } = (await response.json()) as { service: string; identite: string };
-  if (!identite) return { service };
+  const { service, identite, cookies } = (await response.json()) as { service: string; identite: string; cookies: string };
+  if (!identite) return { service, cookies };
   const { sub, role, email, name } = JSON.parse(Buffer.from(identite.split(".")[1], "base64url").toString());
-  return { service, identite: { uid: sub, role, email, name } };
+  return { service, cookies, identite: { uid: sub, role, email, name } };
 }
 
-test("un admin passe sur /admin, sans que le service reçoive son identité", async () => {
+test("un admin passe sur /admin, sans que le service reçoive son identité ni ses cookies du portail", async () => {
   const response = await sessions.admin!.request.get(`${gate}/admin/ui/`, { maxRedirects: 0 });
-  expect(await recu(response)).toEqual({ service: "/admin/ui/" });
+  expect(await recu(response)).toEqual({ service: "/admin/ui/", cookies: expect.not.stringContaining("portal.") });
 });
 
 test("un salarié qui n'est pas admin est refusé sur /admin", async () => {
@@ -72,10 +72,15 @@ test("la page de refus s'affiche dans la langue de la requête : choix mémoris�
   });
 });
 
-test("une lectrice du reporting passe sur /stats en lecture : le service reçoit son identité signée", async () => {
-  const response = await sessions.lectrice!.request.get(`${gate}/stats/superset/welcome/`, { maxRedirects: 0 });
+test("une lectrice du reporting passe sur /stats en lecture : le service reçoit son identité signée, pas ses cookies du portail", async () => {
+  const portail = (await sessions.lectrice!.cookies()).filter((c) => c.name.startsWith("portal.")).map((c) => `${c.name}=${c.value}`);
+  const response = await sessions.lectrice!.request.get(`${gate}/stats/superset/welcome/`, {
+    headers: { Cookie: ["superset_session=celle-du-service", ...portail].join("; ") },
+    maxRedirects: 0,
+  });
   expect(await recu(response)).toEqual({
     service: "/stats/superset/welcome/",
+    cookies: "superset_session=celle-du-service",
     identite: { uid: "lecteur-e2e", role: "reader", email: "lecteur-e2e@example.org", name: "Hélène Lecteur" },
   });
 });
