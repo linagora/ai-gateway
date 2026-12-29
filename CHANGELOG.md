@@ -7,6 +7,16 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- Superset takes the visitor's identity only from a token that the portal signs for each request, no longer from plain
+  headers. Any other request gets a 403, even with a valid Superset cookie.
+- LiteLLM and Superset no longer receive the portal's cookies.
+- Superset and its cache have their own Docker network, out of reach of LiteLLM and the portal. LiteLLM loses raw network
+  access (`NET_RAW`).
+- An existing installation needs a new secret, `PORTAL_IDENTITY_SECRET`, before the upgrade: see phase 6 of the
+  installation runbook.
+
 ## [1.9.2] - 2026-12-29
 
 ### Security
