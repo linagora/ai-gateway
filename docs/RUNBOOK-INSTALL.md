@@ -94,6 +94,7 @@ curl -s https://ai-api.linagora.com/health/liveliness                           
 curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.linagora.com/key/list            # → 404
 curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.linagora.com/admin/ui/           # → 404
 # Fichiers audio de plus de 25 Mo (25 000 000 octets) refusés par Caddy. Corps en octet-stream : dans le type par défaut de
+curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.linagora.com/v1/mcp/server       # → 404 : seules les adresses des modèles sont ouvertes
 # curl (x-www-form-urlencoded), LiteLLM refuse un champ de plus de 1 Mo (400) avant que Caddy ne compte les 25 Mo.
 head -c 25000001 /dev/zero | curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/octet-stream' \
   --data-binary @- https://ai-api.linagora.com/v1/audio/transcriptions                 # → 413
