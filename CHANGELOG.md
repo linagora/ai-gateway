@@ -30,7 +30,9 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 ### Removed
 
 - Models: `bge-m3` and `bge-multilingual-gemma2`, replaced by `qwen3-embedding-8b`. OVHcloud no longer serves any model.
-- Operations: the `OVH_QWEN_API_BASE` and `OVH_QWEN_API_KEY` variables, which nothing reads any more.
+- Models: `d3-ultra`, whose free service no longer exists.
+- Operations: the `OVH_QWEN_API_BASE`, `OVH_QWEN_API_KEY` and `VLLM_SR_API_KEY` variables, which nothing reads any more,
+  and `creer-cle-vllm-sr.py`, which created the last one.
 - Operations: `mesurer-vecteurs.py`, which compared the embeddings of OVHcloud and Scaleway.
 
 ## [1.9.3] - 2026-12-30

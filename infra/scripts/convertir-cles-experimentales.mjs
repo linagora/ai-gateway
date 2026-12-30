@@ -5,7 +5,7 @@
  * approuvée et pas encore retirée est convertie aussi : elle serait sinon émise au niveau Expérimental.
  *
  * Le niveau d'un modèle est celui de sa fiche (Gestion › Catalogue) : le script passe après les fiches. Une clé qui garde un
- * modèle Expérimental (JEV, d3-ultra), un modèle sans fiche ou une liste de modèles vide, qui les autorise tous, reste
+ * modèle Expérimental (JEV), un modèle sans fiche ou une liste de modèles vide, qui les autorise tous, reste
  * Expérimental. Sans --convertir, le script montre seulement ce qu'il ferait. Idempotent.
  *
  *   cd /opt/linagora-ia

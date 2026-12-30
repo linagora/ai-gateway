@@ -1,10 +1,7 @@
 """API de décision « System One » comme modèle de la passerelle : fournisseur personnalisé de LiteLLM
 (CustomLLM, édition communautaire), déclaré dans config.yaml (litellm_settings.custom_provider_map) sous
-deux noms, un par service :
-- « typesafe » : JEV (Typesafe, niveau Expérimental). Typesafe n'ouvrant plus de compte, JEV passe par l'API
-  System One d'OpenRouter, au format de Typesafe (décision de l'utilisateur du 2026-09-30, ticket #104) ;
-- « vllm-sr » : d3-ultra (Decision 3.0 de vLLM Semantic Router, niveau Expérimental), par l'accès gratuit de
-  decision.vllm-sr.ai (décision de l'utilisateur du 2026-11-02).
+le nom « typesafe », pour JEV (Typesafe, niveau Expérimental). Typesafe n'ouvrant plus de compte, JEV passe par
+l'API System One d'OpenRouter, au format de Typesafe (décision de l'utilisateur du 2026-09-30, ticket #104).
 
 Une API de décision n'est pas un modèle de conversation : elle reçoit un état et des questions typées,
 et renvoie des réponses structurées. Convention de la passerelle : le dernier message contient la
@@ -27,7 +24,6 @@ API_PAR_DEFAUT = "https://openrouter.ai/api/v1"
 # Documentation du format, par préfixe du modèle chez le service.
 DOCUMENTATION = {
     "~typesafe/": "https://openrouter.ai/docs/guides/community/jev",
-    "vllm-sr/": "https://decision.vllm-sr.ai/docs",
 }
 
 
