@@ -1,5 +1,6 @@
 # Passerelle IA Linagora — /opt/linagora-ia/docker-compose.yml
-# Seul Caddy publie des ports (80/443). Tout le reste est sur le réseau interne.
+# Seul Caddy publie des ports (80/443). Tout le reste est sur des réseaux internes : le réseau par défaut, et
+# « reporting » pour Superset et son cache, que LiteLLM et le portail ne peuvent pas joindre.
 # Rappel : les ports publiés par Docker contournent ufw — ne JAMAIS ajouter de "ports:" ailleurs.
 #
 # Démarrage phase 1 : docker compose up -d
@@ -32,6 +33,7 @@ services:
       - ./caddy:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks: [default, reporting]
     depends_on:
       - litellm
     mem_limit: 256m
@@ -53,6 +55,7 @@ services:
       # retour arrière, jusqu'à sa suppression.
       - pg_data_18:/var/lib/postgresql
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [default, reporting]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
@@ -91,6 +94,8 @@ services:
       # config.yaml, garde.py (chargée depuis le dossier de la configuration), liste blanche OpenRouter et fichiers de
       # la recette (recette/, lus par scripts/smoke-test.py, qui s'exécute dans ce conteneur)
       - ./litellm:/app/passerelle:ro
+    # Sans accès brut au réseau : LiteLLM, le service le plus exposé, ne peut pas écouter les échanges de ses voisins.
+    cap_drop: [NET_RAW]
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,6 +114,7 @@ services:
     image: ${REDIS_IMAGE}
     restart: unless-stopped
     command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [reporting]
     mem_limit: 384m
     logging: *default-logging
 
@@ -125,8 +131,12 @@ services:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
       SUPERSET_DATABASE_URI: postgresql+psycopg2://superset:${SUPERSET_DB_PASSWORD}@postgres:5432/superset
       REDIS_HOST: redis
+      # Vérifie l'identité que signe le portail (superset/identite_portail.py).
+      PORTAL_IDENTITY_SECRET: ${PORTAL_IDENTITY_SECRET}
     volumes:
       - ./superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - ./superset/identite_portail.py:/app/pythonpath/identite_portail.py:ro
+    networks: [reporting]
     depends_on:
       postgres:
         condition: service_healthy
@@ -155,6 +165,8 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
       PORTAL_ADMIN_UIDS: ${PORTAL_ADMIN_UIDS}
       PORTAL_REPORTING_UIDS: ${PORTAL_REPORTING_UIDS:-}
+      # Signe l'identité transmise à Superset.
+      PORTAL_IDENTITY_SECRET: ${PORTAL_IDENTITY_SECRET}
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT}
       SMTP_USER: ${SMTP_USER}
@@ -189,6 +201,13 @@ services:
       postgres:
         condition: service_healthy
     logging: *default-logging
+
+networks:
+  default:
+  # Superset et son cache, sans accès à Internet. Seuls Caddy et PostgreSQL y sont aussi : Superset désérialise ce qu'il lit
+  # dans son cache (pickle), et un service qui pourrait y écrire ferait exécuter du code à Superset.
+  reporting:
+    internal: true
 
 volumes:
   pg_data_18:

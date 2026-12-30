@@ -141,7 +141,15 @@ Puis `/admin/key/generate` avec ce `team_id`, appel `https://ai-api.linagora.com
 
 ## Phase 6 — SSO : client OIDC unique et point de contrôle (🧑 LemonLDAP::NG)
 
-Un seul client OIDC, celui du portail (PRD §4.3). `/admin` et `/stats` sont protégés par le point de contrôle du portail (`caddy/portal-gate.caddy`), avec les listes `PORTAL_ADMIN_UIDS` et `PORTAL_REPORTING_UIDS` du `.env`. Ni LiteLLM ni Superset n'ont de SSO propre.
+Un seul client OIDC, celui du portail (PRD §4.3). `/admin` et `/stats` sont protégés par le point de contrôle du portail (`caddy/portal-gate.caddy`), avec les listes `PORTAL_ADMIN_UIDS` et `PORTAL_REPORTING_UIDS` du `.env`. Ni LiteLLM ni Superset n'ont de SSO propre, et ni l'un ni l'autre ne reçoit les cookies du portail.
+
+Superset n'accepte qu'une identité signée par le portail : un jeton de deux minutes, vérifié à chaque requête (`superset/identite_portail.py`), dont ces deux services seuls connaissent le secret, `PORTAL_IDENTITY_SECRET`. Superset et son cache sont sur leur propre réseau (`reporting`), que LiteLLM et le portail ne joignent pas.
+
+Installation antérieure à la 1.9.3 : créer ce secret, puis relancer les services. Tous sont recréés, Postgres compris, pour rejoindre le réseau `reporting` ou perdre un droit : prévoir une courte coupure.
+```bash
+ssh ia-host 'cd /opt/linagora-ia && echo "PORTAL_IDENTITY_SECRET=__GENERATE__" >> .env && scripts/gen-secrets.sh && \
+  docker compose --profile portal build portal && docker compose --profile portal up -d'
+```
 
 🧑 L'utilisateur fait déclarer le client `portail-ia` : redirect URI `https://ai-gateway.linagora.com/api/auth/callback/lemonldap`, tous les salariés, scopes `openid profile email`, claims `sub` (= uid), `email` et `name` dans l'ID token, PKCE S256. Il saisit ensuite le secret : `ssh -t ia-host '/opt/linagora-ia/scripts/set-env-var.sh OIDC_CLIENT_SECRET'`.
 
@@ -154,7 +162,13 @@ ssh -N -L 14000:$IP:4000 ia-host    # puis http://localhost:14000/admin/ui (comp
 ```
 Mot de passe de la console : `ssh -t ia-host '/opt/linagora-ia/scripts/set-env-var.sh UI_PASSWORD'`, puis `docker compose up -d litellm`.
 
-**Contrôle** (après la phase 9) : un admin atteint `https://ai-gateway.linagora.com/admin/ui` puis se connecte avec le compte local ; un salarié non admin reçoit 403 ; un lecteur listé dans `PORTAL_REPORTING_UIDS` atteint `/stats/` ; sans session, les deux renvoient vers la connexion SSO du portail. Le même fragment Caddy est testé automatiquement : `portal/e2e/point-de-controle.spec.ts`.
+**Contrôle** (après la phase 9) : un admin atteint `https://ai-gateway.linagora.com/admin/ui` puis se connecte avec le compte local ; un salarié non admin reçoit 403 ; un lecteur listé dans `PORTAL_REPORTING_UIDS` atteint `/stats/` ; sans session, les deux renvoient vers la connexion SSO du portail. Le même fragment Caddy est testé automatiquement : `portal/e2e/point-de-controle.spec.ts`. Puis, sur le serveur, Superset reste fermé aux autres services :
+```bash
+# Depuis LiteLLM : échec attendu, le nom est inconnu
+docker compose exec -T litellm python3 -c 'import socket; socket.create_connection(("superset", 8088), 3)'
+# Sans identité signée : 403 attendu
+docker compose exec -T caddy wget -qO- --header 'X-Portal-User: admin' http://superset:8088/stats/login/
+```
 
 ## Phase 7 — Reporting (Superset) et sauvegardes
 

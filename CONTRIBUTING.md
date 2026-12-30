@@ -80,6 +80,16 @@ npm run test:e2e       # end-to-end journeys (Playwright), emails checked in Mai
   ```
 
   [`infra/banc/README.md`](infra/banc/README.md) (in French) explains how to add the tests of a module.
+- **Superset access.** The signed identity that Superset checks, and the networks that keep other services away from it,
+  are tested from `infra/`, with Docker Compose and the PyJWT version of the Superset image. The CI runs these tests too.
+
+  ```bash
+  cd infra
+  python3 -m venv /tmp/superset
+  /tmp/superset/bin/pip install --require-hashes -r superset/tests/requirements.txt
+  /tmp/superset/bin/python -m unittest discover -s superset/tests -t superset
+  ```
+
 - **Test what you change**, at the right level: pure business rules in unit tests, services against the
   test database, user journeys end to end, gateway modules in the bench. Tests go through public interfaces:
   end-to-end tests find elements by role and label, as users do.

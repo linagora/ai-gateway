@@ -1,4 +1,5 @@
 import { parseUidList, type SessionUser } from "./auth-user";
+import { signerIdentite } from "./identite-signee";
 
 /**
  * Point de contrôle des services exposés sous le domaine du portail : Caddy interroge le portail
@@ -16,6 +17,8 @@ export interface AccessContext {
   originalUri: string | null;
   /** Valeur brute de PORTAL_REPORTING_UIDS. */
   reportingUidsSetting: string | undefined;
+  /** Secret partagé avec Superset (PORTAL_IDENTITY_SECRET), qui signe l'identité transmise. */
+  identitySecret: string | undefined;
 }
 
 export function decideServiceAccess(user: SessionUser | null, service: GatedService, ctx: AccessContext): AccessDecision {
@@ -23,17 +26,16 @@ export function decideServiceAccess(user: SessionUser | null, service: GatedServ
     const callbackUrl = `${ctx.portalOrigin}${localPath(ctx.originalUri)}`;
     return { kind: "login", location: `${ctx.portalOrigin}/api/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}` };
   }
-  if (user.isAdmin) return allow(user, "admin");
-  if (service === "stats" && parseUidList(ctx.reportingUidsSetting).includes(user.uid)) return allow(user, "reader");
+  // La console LiteLLM a son propre compte : elle ne reçoit pas l'identité.
+  if (service === "admin") return user.isAdmin ? { kind: "allow", headers: {} } : { kind: "deny" };
+  if (user.isAdmin) return allowStats(user, "admin", ctx.identitySecret);
+  if (parseUidList(ctx.reportingUidsSetting).includes(user.uid)) return allowStats(user, "reader", ctx.identitySecret);
   return { kind: "deny" };
 }
 
-/** En-têtes d'identité transmis au service ; le nom est encodé (les en-têtes HTTP n'acceptent pas les accents). */
-function allow(user: SessionUser, role: "admin" | "reader"): AccessDecision {
-  return {
-    kind: "allow",
-    headers: { "X-Portal-User": user.uid, "X-Portal-Role": role, "X-Portal-Email": user.email, "X-Portal-Name": encodeURIComponent(user.name) },
-  };
+/** Superset n'accepte que l'identité signée par le portail. */
+function allowStats({ uid, email, name }: SessionUser, role: "admin" | "reader", secret: string | undefined): AccessDecision {
+  return { kind: "allow", headers: { "X-Portal-Identity": signerIdentite({ uid, role, email, name }, secret) } };
 }
 
 /** Seul un chemin local (« /… » mais pas « //… ») peut servir d'adresse de retour. */
