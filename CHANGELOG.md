@@ -23,6 +23,10 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 - Operations: `declare-modeles-directs.py` updates the whole declaration of a model, prices included. A model still
   declared by the OpenRouter allowlist under the same name is reported and left as it is.
 
+### Deprecated
+
+- Models: `nox-4b` will be withdrawn on 2027-01-31. No other model takes its place.
+
 ### Removed
 
 - Models: `bge-m3` and `bge-multilingual-gemma2`, replaced by `qwen3-embedding-8b`. OVHcloud no longer serves any model.
