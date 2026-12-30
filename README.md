@@ -69,7 +69,8 @@ self-hosted on a single virtual machine with Docker Compose.
 - **Reporting.** [Apache Superset](https://superset.apache.org) dashboards of costs, requests and tokens by
   team, model and level.
 - **Access checkpoint.** The portal's single sign-on session and uid allowlists guard the LiteLLM console and
-  Superset, through Caddy's `forward_auth`.
+  Superset, through Caddy's `forward_auth`. Superset only takes an identity signed by the portal, and neither
+  service receives the portal's cookies.
 - **Daily task.** Expiry reminders and expirations, run by the server's cron.
 - **Model monitoring.** Every model visible in the catalog is probed through the same route as employees, every
   10 minutes by default (`SUPERVISION_INTERVAL_MINUTES`); administrators get an email after two consecutive failures and another on recovery, and a
@@ -168,7 +169,8 @@ flowchart LR
     superset --> valkey
 ```
 
-Only Caddy publishes ports. Every other service stays on the internal Docker network.
+Only Caddy publishes ports. Every other service stays on internal Docker networks: Superset and its cache have
+their own, out of reach of LiteLLM and the portal.
 
 | URL | Service |
 |---|---|

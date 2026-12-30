@@ -17,6 +17,8 @@ general_settings:
 
 litellm_settings:
   drop_params: true
+  # Budget épuisé : 429, le code que lisent les applications. LiteLLM 1.108 répond 422 par défaut.
+  budget_exceeded_status_code: 429
   # Garde de la passerelle (garde.py, à côté de ce fichier) : refus des paramètres qui changeraient
   # de modèle ou de fournisseur ; coût des réponses en flux au tarif déclaré
   callbacks: garde.garde

@@ -47,8 +47,14 @@ jobs:
       - name: Scripts de l'infrastructure (syntaxe)
         working-directory: infra
         run: |
-          python3 -m py_compile scripts/*.py litellm/*.py banc/support/*.py banc/tests/*.py
+          python3 -m py_compile scripts/*.py litellm/*.py superset/*.py banc/support/*.py banc/tests/*.py
           node --check scripts/convertir-cles-experimentales.mjs
+      - name: Accès à Superset (identité signée, réseaux)
+        working-directory: infra
+        run: |
+          python3 -m venv "$RUNNER_TEMP/superset"
+          "$RUNNER_TEMP/superset/bin/pip" install --quiet --require-hashes -r superset/tests/requirements.txt
+          "$RUNNER_TEMP/superset/bin/python" -m unittest discover -v -s superset/tests -t superset
 
   # Services contre la base portal_test et le LiteLLM de dev.
   integration:

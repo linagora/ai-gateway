@@ -28,6 +28,29 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 - Models: `bge-m3` and `bge-multilingual-gemma2`, replaced by `qwen3-embedding-8b`. OVHcloud no longer serves any model.
 - Operations: `mesurer-vecteurs.py`, which compared the embeddings of OVHcloud and Scaleway.
 
+## [1.9.3] - 2026-12-30
+
+### Security
+
+- Superset takes the visitor's identity only from a token that the portal signs for each request, no longer from plain
+  headers. Any other request gets a 403, even with a valid Superset cookie.
+- LiteLLM and Superset no longer receive the portal's cookies.
+- Superset and its cache have their own Docker network, out of reach of LiteLLM and the portal. LiteLLM loses raw network
+  access (`NET_RAW`).
+- An existing installation needs a new secret, `PORTAL_IDENTITY_SECRET`, before the upgrade: see phase 6 of the
+  installation runbook.
+
+## [1.9.2] - 2026-12-29
+
+### Security
+
+- LiteLLM 1.108.35, a long-term support release that fixes security flaws. The guard follows a function that LiteLLM
+  renamed, so streamed answers are still charged at the declared price; the test bench now checks it.
+  The portal still takes a deleted key as gone, although LiteLLM now returns it with a `deleted` status.
+  A key that has used up its budget still gets a 429, not the 422 that LiteLLM now returns by default.
+- `ai-api.linagora.com` opens only the model endpoints to the Internet, instead of everything under `/v1/`. Any other path
+  returns 404.
+
 ## [1.9.1] - 2026-12-23
 
 ### Fixed
@@ -323,7 +346,9 @@ First release of the gateway and its portal.
 - Development: translations left by the screenshots in the development catalog (#91); JEV no longer counted
   in the allowlist acceptance test (#106).
 
-[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.3...HEAD
+[1.9.3]: https://github.com/linagora/ai-gateway/compare/v1.9.2...v1.9.3
+[1.9.2]: https://github.com/linagora/ai-gateway/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/linagora/ai-gateway/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/linagora/ai-gateway/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/linagora/ai-gateway/compare/v1.8.0...v1.8.1

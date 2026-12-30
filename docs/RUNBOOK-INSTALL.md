@@ -75,10 +75,11 @@ ssh ia-host 'cd /opt/linagora-ia && python3 scripts/creer-cle-vllm-sr.py --accep
 1. LiteLLM : identifier la dernière version stable **`vX.Y.Z`** sur `ghcr.io/berriai/litellm` (page Releases GitHub de BerriAI/litellm : release sans suffixe `-rc` / `-dev`, publiée depuis une branche `stable/X.Y.x` ; le suffixe `-stable` n'est plus utilisé depuis mai 2026). Installer cosign sur le serveur (binaire de release GitHub sigstore/cosign, vérifier la somme SHA256), puis :
    ```bash
    cosign verify \
-     --key https://raw.githubusercontent.com/BerriAI/litellm/0112e53046018d726492c814b3644b7d376029d0/cosign.pub \
+     --certificate-identity https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
      ghcr.io/berriai/litellm:<tag>
    ```
-   Attendu : « The cosign claims were validated » et « The signatures were verified against the specified public key ». Sinon : **arrêt**.
+   Attendu : « The cosign claims were validated » et « The code-signing certificate was verified using trusted certificate authority certificates ». Sinon : **arrêt**. C'est la commande que donnent les notes de version de LiteLLM (signature sans clé publique) : la comparer à celle de la version choisie. Si Sigstore refuse l'adresse du serveur (403 sur `tuf-repo-cdn.sigstore.dev`, vu le 2026-12-29), vérifier depuis le poste l'empreinte de l'image (`ghcr.io/berriai/litellm@sha256:…`), celle qui est épinglée à l'étape 3.
 2. Superset : dernier tag stable `apache/superset:<x.y.z>` ; adapter `superset/Dockerfile` selon la doc « Docker builds » de cette version.
 3. Renseigner `LITELLM_IMAGE` et `SUPERSET_BASE_IMAGE` dans `.env`. Épingler de préférence par digest (`image@sha256:…`) une fois vérifié.
 
@@ -93,6 +94,7 @@ ssh ia-host 'cd /opt/linagora-ia && docker compose ps && docker compose logs --t
 curl -s https://ai-api.linagora.com/health/liveliness                                   # → "I'm alive!" (ou équivalent)
 curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.linagora.com/key/list            # → 404
 curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.linagora.com/admin/ui/           # → 404
+curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.linagora.com/v1/mcp/server       # → 404 : seules les adresses des modèles sont ouvertes
 # Fichiers audio de plus de 25 Mo (25 000 000 octets) refusés par Caddy. Corps en octet-stream : dans le type par défaut de
 # curl (x-www-form-urlencoded), LiteLLM refuse un champ de plus de 1 Mo (400) avant que Caddy ne compte les 25 Mo.
 head -c 25000001 /dev/zero | curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/octet-stream' \
@@ -138,7 +140,15 @@ Puis `/admin/key/generate` avec ce `team_id`, appel `https://ai-api.linagora.com
 
 ## Phase 6 — SSO : client OIDC unique et point de contrôle (🧑 LemonLDAP::NG)
 
-Un seul client OIDC, celui du portail (PRD §4.3). `/admin` et `/stats` sont protégés par le point de contrôle du portail (`caddy/portal-gate.caddy`), avec les listes `PORTAL_ADMIN_UIDS` et `PORTAL_REPORTING_UIDS` du `.env`. Ni LiteLLM ni Superset n'ont de SSO propre.
+Un seul client OIDC, celui du portail (PRD §4.3). `/admin` et `/stats` sont protégés par le point de contrôle du portail (`caddy/portal-gate.caddy`), avec les listes `PORTAL_ADMIN_UIDS` et `PORTAL_REPORTING_UIDS` du `.env`. Ni LiteLLM ni Superset n'ont de SSO propre, et ni l'un ni l'autre ne reçoit les cookies du portail.
+
+Superset n'accepte qu'une identité signée par le portail : un jeton de deux minutes, vérifié à chaque requête (`superset/identite_portail.py`), dont ces deux services seuls connaissent le secret, `PORTAL_IDENTITY_SECRET`. Superset et son cache sont sur leur propre réseau (`reporting`), que LiteLLM et le portail ne joignent pas.
+
+Installation antérieure à la 1.9.3 : créer ce secret, puis relancer les services. Tous sont recréés, Postgres compris, pour rejoindre le réseau `reporting` ou perdre un droit : prévoir une courte coupure.
+```bash
+ssh ia-host 'cd /opt/linagora-ia && echo "PORTAL_IDENTITY_SECRET=__GENERATE__" >> .env && scripts/gen-secrets.sh && \
+  docker compose --profile portal build portal && docker compose --profile portal up -d'
+```
 
 🧑 L'utilisateur fait déclarer le client `portail-ia` : redirect URI `https://ai-gateway.linagora.com/api/auth/callback/lemonldap`, tous les salariés, scopes `openid profile email`, claims `sub` (= uid), `email` et `name` dans l'ID token, PKCE S256. Il saisit ensuite le secret : `ssh -t ia-host '/opt/linagora-ia/scripts/set-env-var.sh OIDC_CLIENT_SECRET'`.
 
@@ -151,7 +161,13 @@ ssh -N -L 14000:$IP:4000 ia-host    # puis http://localhost:14000/admin/ui (comp
 ```
 Mot de passe de la console : `ssh -t ia-host '/opt/linagora-ia/scripts/set-env-var.sh UI_PASSWORD'`, puis `docker compose up -d litellm`.
 
-**Contrôle** (après la phase 9) : un admin atteint `https://ai-gateway.linagora.com/admin/ui` puis se connecte avec le compte local ; un salarié non admin reçoit 403 ; un lecteur listé dans `PORTAL_REPORTING_UIDS` atteint `/stats/` ; sans session, les deux renvoient vers la connexion SSO du portail. Le même fragment Caddy est testé automatiquement : `portal/e2e/point-de-controle.spec.ts`.
+**Contrôle** (après la phase 9) : un admin atteint `https://ai-gateway.linagora.com/admin/ui` puis se connecte avec le compte local ; un salarié non admin reçoit 403 ; un lecteur listé dans `PORTAL_REPORTING_UIDS` atteint `/stats/` ; sans session, les deux renvoient vers la connexion SSO du portail. Le même fragment Caddy est testé automatiquement : `portal/e2e/point-de-controle.spec.ts`. Puis, sur le serveur, Superset reste fermé aux autres services :
+```bash
+# Depuis LiteLLM : échec attendu, le nom est inconnu
+docker compose exec -T litellm python3 -c 'import socket; socket.create_connection(("superset", 8088), 3)'
+# Sans identité signée : 403 attendu
+docker compose exec -T caddy wget -qO- --header 'X-Portal-User: admin' http://superset:8088/stats/login/
+```
 
 ## Phase 7 — Reporting (Superset) et sauvegardes
 
