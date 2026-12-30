@@ -319,7 +319,7 @@ MODELES = [
     #
     # Quatre modèles portent aussi un ancien nom, que listent des clés déjà émises : trois celui de leur essai,
     # <nom>-scaleway, et DeepSeek V4.1 Flash celui de sa version 1017. Ces doubles ne sont plus au catalogue depuis la
-    # bascule du 2027-01-05 (ticket #223) ; chacun se retire d'ici, puis de LiteLLM, quand plus aucune clé active ne le liste
+    # bascule du 2026-12-30 (ticket #223) ; chacun se retire d'ici, puis de LiteLLM, quand plus aucune clé active ne le liste
     # (décisions de l'utilisateur du 2026-12-15 et du 2026-12-23).
     *(modele_conversation_scaleway(
         nom, "qwen3.8-27b", "Alibaba (Qwen)", prix_entree=0.60, prix_sortie=3.30, prix_cache=0.12,

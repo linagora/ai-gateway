@@ -345,7 +345,7 @@ Scaleway promet un préavis de trois mois pour un modèle Active et d'un mois po
       ```
 
    Puis, 🧑 dans la fiche de `<nom>`, mettre à jour les textes (hébergeur, zone, prix) et régler « Niveau maximal » au niveau de la version de Scaleway, puis Enregistrer. **Contrôle** : recette `smoke-test.py <nom>` (phase 5) en code 0.
-4. À sa date, `<nom>-scaleway` suit la fin de service ci-dessus. Quatre doubles n'ont pas de date : `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway`, `mistral-small-3.2-scaleway` et `deepseek-v4.1-flash-1017-scaleway`, ancien nom de `deepseek-v4.1-flash-1214-scaleway`. Leur fiche est masquée depuis la bascule du 2027-01-05, et ils restent appelables tant qu'une clé active les liste. Nombre de ces clés :
+4. À sa date, `<nom>-scaleway` suit la fin de service ci-dessus. Quatre doubles n'ont pas de date : `qwen3.8-scaleway`, `qwen3-embedding-8b-scaleway`, `mistral-small-3.2-scaleway` et `deepseek-v4.1-flash-1017-scaleway`, ancien nom de `deepseek-v4.1-flash-1214-scaleway`. Leur fiche est masquée depuis la bascule du 2026-12-30, et ils restent appelables tant qu'une clé active les liste. Nombre de ces clés :
    ```bash
    ssh ia-host 'cd /opt/linagora-ia && docker compose exec -T postgres psql -U litellm -d litellm -X -At' <<'EOF'
    SELECT m, count(*) FROM "LiteLLM_VerificationToken", unnest(models) AS m
