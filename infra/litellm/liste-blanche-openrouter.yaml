@@ -58,7 +58,6 @@ modeles:
   - {nom: mistral-large-3, openrouter: mistralai/mistral-large-2512, zone: UE}
   - {nom: mistral-medium-3.5, openrouter: mistralai/mistral-medium-3-5, zone: UE}
   - {nom: mistral-small-2603, openrouter: mistralai/mistral-small-2603, zone: UE}
-  - {nom: mistral-small-3.2, openrouter: mistralai/mistral-small-3.2-24b-instruct, zone: UE}
   - {nom: ministral-8b, openrouter: mistralai/ministral-8b-2512, zone: UE}
   - {nom: devstral-2, openrouter: mistralai/devstral-2512, zone: UE}
   - {nom: voxtral-small-2507, openrouter: mistralai/voxtral-small-24b-2507, zone: UE}
@@ -127,7 +126,7 @@ modeles:
   # désormais publié en Chine) ---
   - {nom: mimo-v2.6-pro, openrouter: xiaomi/mimo-v2.6-pro, zone: monde}
 
-  # --- Qwen3.8 27B (Alibaba), version N1 publique servie par OpenRouter, en plus de la version N3 sur OVHcloud
+  # --- Qwen3.8 27B (Alibaba), version N1 publique servie par OpenRouter, en plus de la version N3 chez Scaleway
   # (qwen3.8) : ouverte pour pouvoir désactiver le raisonnement par requête (ticket #189).
   # Aucun point d'accès en UE, zone monde ; le point d'accès d'Alibaba (fournisseur chinois) est exclu. Plafonné pour
   # écarter les points d'accès les plus chers : au 2026-11-05, 9 des 14 de la zone restent ; CoreWeave, Novita,

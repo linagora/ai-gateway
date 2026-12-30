@@ -3,7 +3,7 @@
 # passer en argument de commande (invisible dans ps et dans l'historique du shell).
 # Usage :
 #   saisie masquée : ssh -t ia-host '/opt/linagora-ia/scripts/set-env-var.sh OPENROUTER_API_KEY'
-#   depuis un flux : <commande qui produit la valeur> | ssh ia-host '/opt/linagora-ia/scripts/set-env-var.sh OVH_QWEN_API_KEY'
+#   depuis un flux : <commande qui produit la valeur> | ssh ia-host '/opt/linagora-ia/scripts/set-env-var.sh SCALEWAY_API_KEY'
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

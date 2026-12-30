@@ -15,8 +15,11 @@ PORT_MODELE = 9001
 PORT_QUOTAS = 9002
 
 CONVERSATION = "banc-conversation"
+SORTIE_PLAFONNEE = "banc-sortie-plafonnee"
 EMBEDDINGS = "banc-embeddings"
 TRANSCRIPTION = "banc-transcription"
+# Sortie maximale que déclare le modèle SORTIE_PLAFONNEE, en jetons.
+SORTIE_MAXIMALE = 32768
 # La clé que la passerelle présente au faux modèle, et celle d'une application qui appelle la passerelle : LiteLLM exige d'une
 # clé choisie qu'elle commence par « sk- » et compte au moins seize caractères.
 CLE_DU_FOURNISSEUR = "sk-banc-fournisseur"
@@ -30,16 +33,19 @@ def _reglage(nom):
     return os.environ[nom]
 
 
-def _modele(nom, mode, **tarifs):
-    """Déclaration d'un modèle de la passerelle, comme POST /model/new : une route openai/ vers le faux modèle, aux tarifs
-    donnés (la passerelle déclare toujours les siens)."""
-    return {"model_name": nom, "model_info": {"mode": mode},
-            "litellm_params": {"model": f"openai/{nom}", "api_base": f"http://{HOTE}:{PORT_MODELE}/v1",
+def _modele(nom, mode, *, route="openai", faits=None, **tarifs):
+    """Déclaration d'un modèle de la passerelle, comme POST /model/new : une route vers le faux modèle, aux tarifs donnés (la
+    passerelle déclare toujours les siens), avec les faits que lit la garde (model_info)."""
+    return {"model_name": nom, "model_info": {"mode": mode, **(faits or {})},
+            "litellm_params": {"model": f"{route}/{nom}", "api_base": f"http://{HOTE}:{PORT_MODELE}/v1",
                                "api_key": CLE_DU_FOURNISSEUR, **tarifs}}
 
 
 MODELES = [
     _modele(CONVERSATION, "chat", input_cost_per_token=0.000001, output_cost_per_token=0.000002),
+    # Comme les modèles de conversation de Scaleway (declare-modeles-directs.py).
+    _modele(SORTIE_PLAFONNEE, "chat", route="scaleway", faits={"max_output_tokens": SORTIE_MAXIMALE, "sortie_plafonnee": True},
+            input_cost_per_token=0.000001, output_cost_per_token=0.000002),
     _modele(EMBEDDINGS, "embedding", input_cost_per_token=0.0000001, output_cost_per_token=0),
     _modele(TRANSCRIPTION, "audio_transcription", input_cost_per_second=0.0001),
 ]

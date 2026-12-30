@@ -396,7 +396,7 @@
           "Government classified information (Diffusion Restreinte and above)",
           "Data that a contract forbids entrusting to a third party"
         ],
-        "garanties": "Models hosted in France by OVHcloud and Scaleway, under a data processing agreement; eventually by LINAGORA or a sovereign host."
+        "garanties": "Models hosted in France by Scaleway, under a data processing agreement; eventually by LINAGORA or a sovereign host."
       },
       "EXP": {
         "definition": "Recent models in beta, to try with public data only.",
