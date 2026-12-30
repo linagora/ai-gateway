@@ -55,6 +55,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/superset"
           "$RUNNER_TEMP/superset/bin/pip" install --quiet --require-hashes -r superset/tests/requirements.txt
           "$RUNNER_TEMP/superset/bin/python" -m unittest discover -v -s superset/tests -t superset
+      - name: Journal d'accès de Caddy (contenu, conservation)
+        working-directory: infra
+        run: python3 -m unittest discover -v -s caddy/tests -t caddy
 
   # Services contre la base portal_test et le LiteLLM de dev.
   integration:

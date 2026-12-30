@@ -377,6 +377,19 @@ Scaleway promet un préavis de trois mois pour un modèle Active et d'un mois po
   ```
   Réponse attendue : « • <nom> : HTTP 200 », puis une ligne par en-tête (`x-ratelimit-limit-requests : 600`…). Un nom inconnu de Scaleway ou une clé refusée donne « ✘ <nom> : HTTP <code> … », code de sortie 1.
 
+## Journal d'accès
+Caddy écrit une ligne JSON par requête reçue par les deux sites, dans `/data/journal/acces.log` (volume `caddy_data`) : date (UTC), adresse IP, méthode, hôte, page sans ses paramètres, code de réponse, tailles et durée. Ni en-tête (clés, cookies), ni contenu. Les fichiers tournent à 20 Mio et sont supprimés au bout de 180 jours. Une adresse IP est une donnée personnelle : ce journal ne sert qu'à la sécurité, et 🧑 le DPO l'inscrit au registre des traitements.
+
+```bash
+# Dernières requêtes
+ssh ia-host 'cd /opt/linagora-ia && docker compose exec -T caddy tail -n 20 /data/journal/acces.log'
+# Adresses les plus refusées (401, 403), fichiers archivés compris
+ssh ia-host 'cd /opt/linagora-ia && docker compose exec -T caddy sh -c "cd /data/journal; for f in acces-*.gz; do [ -e \$f ] && zcat \$f; done; cat acces.log"' \
+  | jq -r 'select(.status == 401 or .status == 403) | .request.remote_ip' | sort | uniq -c | sort -rn | head
+```
+
+Un changement du Caddyfile prend effet sans coupure : `docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile`, qui garde l'ancienne configuration si la nouvelle est fausse.
+
 ## Dépannage rapide
 - `docker compose logs -f <service>` ; `docker stats --no-stream` (mémoire : la B2-15 est juste).
 - Certificat non émis : DNS non propagé ou port 80 bloqué → `docker compose logs caddy`.
