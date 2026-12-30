@@ -7,6 +7,8 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-30
+
 ### Security
 
 - Superset takes the visitor's identity only from a token that the portal signs for each request, no longer from plain
@@ -323,7 +325,8 @@ First release of the gateway and its portal.
 - Development: translations left by the screenshots in the development catalog (#91); JEV no longer counted
   in the allowlist acceptance test (#106).
 
-[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.2...HEAD
+[Unreleased]: https://github.com/linagora/ai-gateway/compare/v1.9.3...HEAD
+[1.9.3]: https://github.com/linagora/ai-gateway/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/linagora/ai-gateway/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/linagora/ai-gateway/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/linagora/ai-gateway/compare/v1.8.1...v1.9.0
