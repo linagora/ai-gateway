@@ -7,6 +7,12 @@ All notable changes to LINAGORA AI Gateway, newest first. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- Caddy keeps an access log of both hosts, to trace where a request came from: date, IP address, method, host, path,
+  status, sizes and duration. It leaves out headers (keys, cookies), query strings and bodies, and its files are deleted
+  after 180 days.
+
 ## [1.10.0] - 2026-12-30
 
 ### Changed
